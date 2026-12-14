@@ -50,10 +50,15 @@ class BarsController extends ChangeNotifier {
   bool _isLocating = false;
   bool _isRefining = false;
   bool _isDegraded = false;
+  bool _isSearchingClosest = false;
+  bool _isClosestDegraded = false;
+  int? _closestSearchRadiusMeters;
   LocationIssue? _locationIssue;
   String? _errorMessage;
+  String? _closestSearchError;
   List<Bar> _results = const [];
-  List<NearbyBar>? _sortedCache;
+  Bar? _closestOutsideZone;
+  _ComputedBars? _viewCache;
   int _generation = 0;
   bool _disposed = false;
 
@@ -69,12 +74,29 @@ class BarsController extends ChangeNotifier {
 
   /// Seule la source de secours a répondu : liste possiblement incomplète.
   bool get isDegraded => _isDegraded;
+
+  /// `true` pendant la recherche élargie du bar le plus proche (quand aucun
+  /// bar n'a été trouvé dans le rayon sélectionné).
+  bool get isSearchingClosest => _isSearchingClosest;
+
+  /// Rayon actuellement sondé par la recherche élargie du bar le plus proche.
+  int? get closestSearchRadiusMeters => _closestSearchRadiusMeters;
+
+  /// `true` si le bar le plus proche hors zone provient uniquement de la
+  /// source rapide.
+  bool get isClosestDegraded => _isClosestDegraded;
+
   LocationIssue? get locationIssue => _locationIssue;
   String? get errorMessage => _errorMessage;
+  String? get closestSearchError => _closestSearchError;
   bool get isBusy => _isLocating || _status == SearchStatus.loading || _isRefining;
 
-  /// Nombre total de bars trouvés (avant limitation de l'affichage).
+  /// Nombre total de bars trouvés dans la zone (avant limitation de
+  /// l'affichage).
   int get totalFound => _results.length;
+
+  /// Nombre total d'autres bars dans la zone (en dehors du bar le plus proche).
+  int get totalOtherFound => _results.isEmpty ? 0 : _results.length - 1;
 
   /// `true` si la recherche est centrée sur la position de l'utilisateur.
   bool get isSearchAroundUser {
@@ -82,9 +104,22 @@ class BarsController extends ChangeNotifier {
     return user != null && distanceInMeters(user, _searchCenter) < 50;
   }
 
-  /// Bars triés selon [sortMode], limités aux [AppConfig.maxDisplayedBars]
-  /// plus proches.
-  List<NearbyBar> get bars => _sortedCache ??= _computeSorted();
+  /// Bars de la zone triés selon [sortMode], limités aux
+  /// [AppConfig.maxDisplayedBars] plus proches.
+  List<NearbyBar> get bars => _view.bars;
+
+  /// Le bar le plus proche du point de recherche, quelle que soit la distance
+  /// (dans la zone ou trouvé au-delà si la zone est vide).
+  NearbyBar? get closestBar => _view.closestBar;
+
+  /// Les autres bars dans la zone (hors [closestBar]), triés selon [sortMode].
+  List<NearbyBar> get otherBars => _view.otherBars;
+
+  /// `true` si [closestBar] a été trouvé en dehors du rayon sélectionné.
+  bool get isClosestOutsideZone =>
+      _results.isEmpty && _closestOutsideZone != null;
+
+  _ComputedBars get _view => _viewCache ??= _computeView();
 
   /// Point d'entrée au démarrage de l'application.
   Future<void> start() => locateAndSearch();
@@ -110,7 +145,9 @@ class BarsController extends ChangeNotifier {
     }
   }
 
-  /// Cherche les bars autour de [center].
+  /// Cherche les bars autour de [center]. Si aucun bar n'existe dans le rayon
+  /// sélectionné, élargit automatiquement la recherche pour trouver le bar le
+  /// plus proche quelle que soit sa distance.
   Future<void> search(LatLng center) async {
     final generation = ++_generation;
     _searchCenter = center;
@@ -118,6 +155,11 @@ class BarsController extends ChangeNotifier {
     _errorMessage = null;
     _isRefining = false;
     _isDegraded = false;
+    _isSearchingClosest = false;
+    _isClosestDegraded = false;
+    _closestSearchRadiusMeters = null;
+    _closestSearchError = null;
+    _closestOutsideZone = null;
     _setResults(const []);
     _notify();
 
@@ -139,7 +181,23 @@ class BarsController extends ChangeNotifier {
           'Impossible de récupérer les bars pour le moment. Vérifiez votre '
           'connexion internet puis réessayez.';
       _notify();
+      return;
     }
+
+    if (_disposed || generation != _generation) return;
+    if (_results.isEmpty) {
+      await _searchClosestOutsideZone(center, generation);
+    }
+  }
+
+  /// Relance la recherche élargie du bar le plus proche en cas d'échec.
+  Future<void> retryClosestSearch() async {
+    if (_status != SearchStatus.loaded ||
+        _results.isNotEmpty ||
+        _isSearchingClosest) {
+      return;
+    }
+    await _searchClosestOutsideZone(_searchCenter, _generation);
   }
 
   /// Relance la recherche courante en ignorant le cache.
@@ -157,22 +215,75 @@ class BarsController extends ChangeNotifier {
   void setSortMode(SortMode mode) {
     if (mode == _sortMode) return;
     _sortMode = mode;
-    _sortedCache = null;
+    _viewCache = null;
     _notify();
+  }
+
+  Future<void> _searchClosestOutsideZone(LatLng center, int generation) async {
+    _isSearchingClosest = true;
+    _isClosestDegraded = false;
+    _closestSearchRadiusMeters = null;
+    _closestSearchError = null;
+    _notify();
+
+    try {
+      await for (final update in _repository.findClosest(
+        center,
+        startAfterRadiusMeters: _radiusMeters,
+      )) {
+        if (_disposed || generation != _generation) return;
+        _closestSearchRadiusMeters = update.searchedRadiusMeters;
+        if (update.bar != null) {
+          _closestOutsideZone = update.bar;
+          _viewCache = null;
+        }
+        _isClosestDegraded = update.isDegraded;
+        _isSearchingClosest = !update.isComplete;
+        _notify();
+      }
+      if (_disposed || generation != _generation) return;
+      if (_isSearchingClosest) {
+        _isSearchingClosest = false;
+        _notify();
+      }
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      debugPrint('Recherche du bar le plus proche impossible : $error');
+      _isSearchingClosest = false;
+      _closestSearchError =
+          'Impossible de rechercher le bar le plus proche pour le moment.';
+      _notify();
+    }
   }
 
   void _setResults(List<Bar> bars) {
     _results = bars;
-    _sortedCache = null;
+    _viewCache = null;
   }
 
   void _onPricesChanged() {
-    _sortedCache = null;
+    _viewCache = null;
     _notify();
   }
 
-  List<NearbyBar> _computeSorted() {
+  _ComputedBars _computeView() {
     final center = _searchCenter;
+    if (_results.isEmpty) {
+      final remote = _closestOutsideZone;
+      final closest = remote == null
+          ? null
+          : NearbyBar(
+              bar: remote,
+              distanceMeters: distanceInMeters(center, remote.position),
+              price: highlightPrice(remote, _priceStore.pricesFor(remote.id)),
+            );
+      return _ComputedBars(
+        bars: const [],
+        closestBar: closest,
+        otherBars: const [],
+      );
+    }
+
     final nearby = [
       for (final bar in _results)
         NearbyBar(
@@ -182,10 +293,12 @@ class BarsController extends ChangeNotifier {
         ),
     ]..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
 
+    final closest = nearby.first;
     final limited = nearby.length > AppConfig.maxDisplayedBars
         ? nearby.sublist(0, AppConfig.maxDisplayedBars)
         : nearby;
 
+    final List<NearbyBar> sorted;
     if (_sortMode == SortMode.price) {
       // Tri stable : à prix égal (ou sans prix), l'ordre de distance est
       // conservé. Les bars sans prix connu sont placés à la fin.
@@ -198,9 +311,15 @@ class BarsController extends ChangeNotifier {
           if (pa == null && pb != null) return 1;
           return a.key.compareTo(b.key);
         });
-      return List.unmodifiable(indexed.map((entry) => entry.value));
+      sorted = List.unmodifiable(indexed.map((entry) => entry.value));
+    } else {
+      sorted = List.unmodifiable(limited);
     }
-    return List.unmodifiable(limited);
+
+    final others = List<NearbyBar>.unmodifiable(
+      sorted.where((item) => item.bar.id != closest.bar.id),
+    );
+    return _ComputedBars(bars: sorted, closestBar: closest, otherBars: others);
   }
 
   void _notify() {
@@ -213,4 +332,16 @@ class BarsController extends ChangeNotifier {
     _priceStore.removeListener(_onPricesChanged);
     super.dispose();
   }
+}
+
+class _ComputedBars {
+  const _ComputedBars({
+    required this.bars,
+    required this.closestBar,
+    required this.otherBars,
+  });
+
+  final List<NearbyBar> bars;
+  final NearbyBar? closestBar;
+  final List<NearbyBar> otherBars;
 }

@@ -21,11 +21,18 @@ class _FakeSource implements BarDataSource {
   }
 }
 
-Bar _bar(String id, String name, {String? address, String? hours}) => Bar(
+Bar _bar(
+  String id,
+  String name, {
+  LatLng position = const LatLng(48.8566, 2.3522),
+  String? address,
+  String? hours,
+}) =>
+    Bar(
       id: id,
       name: name,
       category: BarCategory.bar,
-      position: const LatLng(48.8566, 2.3522),
+      position: position,
       address: address,
       openingHours: hours,
     );
@@ -123,5 +130,85 @@ void main() {
     now = now.add(const Duration(minutes: 6));
     await repo.search(center, 1000).toList();
     expect(primary.calls, 2);
+  });
+
+  test('findClosest expands radii progressively and returns the nearest bar', () async {
+    final queriedRadii = <int>[];
+    final primary = _FakeSource('Overpass', (_, radius) async {
+      queriedRadii.add(radius);
+      if (radius < 50000) return const [];
+      return [
+        _bar('node/far', 'Bar 30 km', position: const LatLng(49.1200, 2.3522)),
+        _bar('node/near', 'Bar 15 km', position: const LatLng(48.9900, 2.3522)),
+      ];
+    });
+
+    final repo = BarRepository(
+      primary: primary,
+      closestSearchRadiiMeters: const [2000, 10000, 50000, 250000],
+    );
+
+    final updates = await repo
+        .findClosest(center, startAfterRadiusMeters: 5000)
+        .toList();
+
+    expect(queriedRadii, [10000, 50000]);
+    expect(updates.last.isComplete, isTrue);
+    expect(updates.last.searchedRadiusMeters, 50000);
+    expect(updates.last.bar?.id, 'node/near');
+  });
+
+  test('findClosest reuses cached wider search without new network calls', () async {
+    final primary = _FakeSource('Overpass', (_, radius) async {
+      if (radius >= 10000) {
+        return [
+          _bar('node/1', 'Bar 4 km', position: const LatLng(48.8920, 2.3522)),
+        ];
+      }
+      return const [];
+    });
+
+    final repo = BarRepository(
+      primary: primary,
+      closestSearchRadiiMeters: const [2000, 10000, 50000],
+    );
+
+    // Populate cache for 10 km first.
+    await repo.search(center, 10000).toList();
+    expect(primary.calls, 1);
+
+    // Searching closest beyond 1 km hits cache directly.
+    final updates = await repo
+        .findClosest(center, startAfterRadiusMeters: 1000)
+        .toList();
+    expect(primary.calls, 1);
+    expect(updates, hasLength(1));
+    expect(updates.single.isComplete, isTrue);
+    expect(updates.single.bar?.id, 'node/1');
+  });
+
+  test('findClosest falls back to global quick source when all primary radii are empty', () async {
+    final primary = _FakeSource('Overpass', (_, _) async => const []);
+    final quick = _FakeSource('Nominatim', (_, radius) async {
+      if (radius >= 20000000) {
+        return [
+          _bar('node/global', 'Bar lointain', position: const LatLng(43.2965, 5.3698)),
+        ];
+      }
+      return const [];
+    });
+
+    final repo = BarRepository(
+      primary: primary,
+      quick: quick,
+      closestSearchRadiiMeters: const [2000, 10000],
+    );
+
+    final updates = await repo
+        .findClosest(center, startAfterRadiusMeters: 1000)
+        .toList();
+    expect(updates.last.isComplete, isTrue);
+    expect(updates.last.isDegraded, isTrue);
+    expect(updates.last.bar?.id, 'node/global');
   });
 }

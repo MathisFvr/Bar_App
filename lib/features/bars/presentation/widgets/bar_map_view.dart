@@ -110,7 +110,25 @@ class _BarMapViewState extends State<BarMapView> {
     if (radiusMeters <= 500) return 15.5;
     if (radiusMeters <= 1000) return 14.5;
     if (radiusMeters <= 2000) return 13.5;
-    return 12.2;
+    if (radiusMeters <= 5000) return 12.2;
+    if (radiusMeters <= 10000) return 11.0;
+    return 10.0;
+  }
+
+  void _focusOnClosest(NearbyBar closest) {
+    if (!_mapReady) return;
+    final center = widget.controller.searchCenter;
+    if (closest.distanceMeters < 50) {
+      _mapController.move(closest.bar.position, 16);
+      return;
+    }
+    _mapController.fitCamera(
+      CameraFit.coordinates(
+        coordinates: [center, closest.bar.position],
+        padding: const EdgeInsets.fromLTRB(48, 72, 48, 120),
+        maxZoom: 16,
+      ),
+    );
   }
 
   @override
@@ -119,9 +137,12 @@ class _BarMapViewState extends State<BarMapView> {
     final controller = widget.controller;
     final searchCenter = controller.searchCenter;
     final userPosition = controller.userPosition;
+    final closest = controller.closestBar;
+    final isClosestOutsideZone = controller.isClosestOutsideZone;
 
-    // On place les bars avec prix en dernier afin qu'ils s'affichent au-dessus.
-    final orderedBars = [...controller.bars]..sort((a, b) {
+    // On place les bars avec prix au-dessus des autres, et le bar le plus
+    // proche tout en haut pour qu'il reste toujours visible.
+    final orderedOtherBars = [...controller.otherBars]..sort((a, b) {
         final hasA = a.price != null ? 1 : 0;
         final hasB = b.price != null ? 1 : 0;
         return hasA.compareTo(hasB);
@@ -134,7 +155,7 @@ class _BarMapViewState extends State<BarMapView> {
           options: MapOptions(
             initialCenter: searchCenter,
             initialZoom: _zoomForRadius(controller.radiusMeters),
-            minZoom: 5,
+            minZoom: 4,
             maxZoom: 19,
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -160,6 +181,17 @@ class _BarMapViewState extends State<BarMapView> {
                 ),
               ],
             ),
+            if (isClosestOutsideZone && closest != null)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: [searchCenter, closest.bar.position],
+                    color: theme.colorScheme.primary.withValues(alpha: 0.6),
+                    strokeWidth: 2.5,
+                    pattern: const StrokePattern.dotted(),
+                  ),
+                ],
+              ),
             MarkerLayer(
               markers: [
                 if (userPosition != null)
@@ -169,7 +201,9 @@ class _BarMapViewState extends State<BarMapView> {
                     height: 24,
                     child: _UserPositionDot(color: theme.colorScheme.primary),
                   ),
-                for (final nearby in orderedBars) _barMarker(theme, nearby),
+                for (final nearby in orderedOtherBars)
+                  _barMarker(theme, nearby, isClosest: false),
+                if (closest != null) _barMarker(theme, closest, isClosest: true),
               ],
             ),
             SimpleAttributionLayer.singleLink(
@@ -193,22 +227,72 @@ class _BarMapViewState extends State<BarMapView> {
               ),
             ),
           ),
+        if (isClosestOutsideZone && closest != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 30,
+            child: _ClosestMapBanner(
+              nearby: closest,
+              onOpenDetails: () => widget.onBarTap(closest),
+              onFocus: () => _focusOnClosest(closest),
+            ),
+          )
+        else if (controller.isSearchingClosest)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 30,
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Recherche du bar le plus proche…',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  Marker _barMarker(ThemeData theme, NearbyBar nearby) {
+  Marker _barMarker(
+    ThemeData theme,
+    NearbyBar nearby, {
+    required bool isClosest,
+  }) {
     final price = nearby.price;
     if (price != null) {
-      final bg = price.isUserPrice
-          ? theme.colorScheme.secondary
-          : theme.colorScheme.tertiary;
-      final fg = price.isUserPrice
-          ? theme.colorScheme.onSecondary
-          : theme.colorScheme.onTertiary;
+      final bg = isClosest
+          ? theme.colorScheme.primary
+          : price.isUserPrice
+              ? theme.colorScheme.secondary
+              : theme.colorScheme.tertiary;
+      final fg = isClosest
+          ? theme.colorScheme.onPrimary
+          : price.isUserPrice
+              ? theme.colorScheme.onSecondary
+              : theme.colorScheme.onTertiary;
       return Marker(
         point: nearby.bar.position,
-        width: 84,
+        width: isClosest ? 116 : 92,
         height: 36,
         child: GestureDetector(
           onTap: () => widget.onBarTap(nearby),
@@ -218,7 +302,10 @@ class _BarMapViewState extends State<BarMapView> {
               decoration: BoxDecoration(
                 color: bg,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white, width: 1.5),
+                border: Border.all(
+                  color: Colors.white,
+                  width: isClosest ? 2 : 1.5,
+                ),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x40000000),
@@ -227,14 +314,26 @@ class _BarMapViewState extends State<BarMapView> {
                   ),
                 ],
               ),
-              child: Text(
-                formatEuro(price.amount),
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isClosest) ...[
+                      Icon(Icons.star_rounded, size: 13, color: fg),
+                      const SizedBox(width: 2),
+                    ],
+                    Text(
+                      formatEuro(price.amount),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -243,20 +342,23 @@ class _BarMapViewState extends State<BarMapView> {
       );
     }
 
+    final size = isClosest ? 38.0 : 30.0;
     return Marker(
       point: nearby.bar.position,
-      width: 36,
-      height: 36,
+      width: size + 6,
+      height: size + 6,
       child: GestureDetector(
         onTap: () => widget.onBarTap(nearby),
         child: Center(
           child: Container(
-            width: 30,
-            height: 30,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
-              color: theme.colorScheme.primary,
+              color: isClosest
+                  ? theme.colorScheme.tertiary
+                  : theme.colorScheme.primary,
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
+              border: Border.all(color: Colors.white, width: isClosest ? 2.5 : 2),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x40000000),
@@ -266,9 +368,11 @@ class _BarMapViewState extends State<BarMapView> {
               ],
             ),
             child: Icon(
-              _iconFor(nearby.bar.category),
-              size: 16,
-              color: theme.colorScheme.onPrimary,
+              isClosest ? Icons.star_rounded : _iconFor(nearby.bar.category),
+              size: isClosest ? 20 : 16,
+              color: isClosest
+                  ? theme.colorScheme.onTertiary
+                  : theme.colorScheme.onPrimary,
             ),
           ),
         ),
@@ -281,6 +385,71 @@ class _BarMapViewState extends State<BarMapView> {
         BarCategory.pub => Icons.sports_bar,
         BarCategory.biergarten => Icons.deck,
       };
+}
+
+class _ClosestMapBanner extends StatelessWidget {
+  const _ClosestMapBanner({
+    required this.nearby,
+    required this.onOpenDetails,
+    required this.onFocus,
+  });
+
+  final NearbyBar nearby;
+  final VoidCallback onOpenDetails;
+  final VoidCallback onFocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      elevation: 3,
+      child: InkWell(
+        onTap: onOpenDetails,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: theme.colorScheme.tertiary,
+                foregroundColor: theme.colorScheme.onTertiary,
+                child: const Icon(Icons.star_rounded, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Bar le plus proche (hors zone)',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${nearby.bar.name} · ${formatDistance(nearby.distanceMeters)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Voir sur la carte',
+                icon: const Icon(Icons.center_focus_strong),
+                onPressed: onFocus,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _UserPositionDot extends StatelessWidget {

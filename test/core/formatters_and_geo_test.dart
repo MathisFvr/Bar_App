@@ -1,3 +1,4 @@
+import 'package:bar_app/core/config/app_config.dart';
 import 'package:bar_app/core/utils/formatters.dart';
 import 'package:bar_app/core/utils/geo.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,8 @@ void main() {
       expect(formatRadius(1000), '1 km');
       expect(formatRadius(1500), '1,5 km');
       expect(formatRadius(5000), '5 km');
+      expect(formatRadius(10000), '10 km');
+      expect(AppConfig.radiusOptionsMeters, contains(10000));
     });
 
     test('formatEuro formats with comma decimal separator', () {
@@ -72,6 +75,15 @@ void main() {
           distanceInMeters(dublin, LatLng(dublin.latitude, bounds.east));
       expect(northDist, closeTo(1000, 20));
       expect(eastDist, closeTo(1000, 20));
+    });
+
+    test('boundsAround clamps coordinates to valid lat/lon limits on huge radii', () {
+      const paris = LatLng(48.8566, 2.3522);
+      final bounds = boundsAround(paris, 20020000);
+      expect(bounds.south, greaterThanOrEqualTo(-90));
+      expect(bounds.north, lessThanOrEqualTo(90));
+      expect(bounds.west, greaterThanOrEqualTo(-180));
+      expect(bounds.east, lessThanOrEqualTo(180));
     });
   });
 }

@@ -7,8 +7,8 @@ Application mobile Android (Flutter) permettant de trouver les bars, pubs et bie
 - **Localisation automatique + recherche libre sur carte** : trouve les bars autour de votre position GPS ou dans n'importe quelle zone déplacée sur la carte.
 - **Couverture France et Irlande** : filtre OpenStreetMap sur `FR` et `IE` (bars, pubs, biergartens).
 - **Double vue simple** :
-  - **Liste** triable par **Distance** ou par **Prix**, avec choix du rayon (`500 m`, `1 km`, `2 km`, `5 km`).
-  - **Carte interactive** (OpenStreetMap) avec marqueurs de prix mis en avant et bouton *« Chercher dans cette zone »*.
+  - **Liste** structurée en deux espaces : **Le bar le plus proche** (recherché automatiquement quelle que soit la distance, même s'il est hors du rayon choisi) puis **les autres bars dans la zone**, triables par **Distance** ou par **Prix**, avec choix du rayon (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`).
+  - **Carte interactive** (OpenStreetMap) avec mise en avant du bar le plus proche, marqueurs de prix et bouton *« Chercher dans cette zone »*.
 - **Prix disponibles + relevés personnels** :
   - Affiche les prix publiés dans OpenStreetMap lorsqu'ils existent.
   - Permet de noter un prix constaté sur place (pinte, demi, cocktail, etc.), sauvegardé sur le téléphone et immédiatement utilisé pour le tri et l'affichage.

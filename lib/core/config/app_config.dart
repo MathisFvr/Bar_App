@@ -40,8 +40,22 @@ abstract final class AppConfig {
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   /// Rayons de recherche proposés (en mètres).
-  static const List<int> radiusOptionsMeters = [500, 1000, 2000, 5000];
+  static const List<int> radiusOptionsMeters = [500, 1000, 2000, 5000, 10000];
   static const int defaultRadiusMeters = 1000;
+
+  /// Rayons progressifs (en mètres) explorés automatiquement pour trouver le
+  /// bar le plus proche lorsqu'aucun bar n'est présent dans la zone choisie.
+  static const List<int> closestBarSearchRadiiMeters = [
+    2000,
+    10000,
+    50000,
+    250000,
+    1000000,
+  ];
+
+  /// Rayon maximal utilisé en dernier recours via la source rapide si aucun
+  /// bar n'a été trouvé dans les rayons progressifs (couvre toute la planète).
+  static const int globalFallbackRadiusMeters = 20020000;
 
   /// Nombre maximum de bars affichés (les plus proches sont conservés).
   static const int maxDisplayedBars = 300;

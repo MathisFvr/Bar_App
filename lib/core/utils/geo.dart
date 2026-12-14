@@ -24,8 +24,8 @@ GeoBounds boundsAround(LatLng center, int radiusMeters) {
   return GeoBounds(
     south: math.max(-90, center.latitude - dLat),
     north: math.min(90, center.latitude + dLat),
-    west: center.longitude - dLon,
-    east: center.longitude + dLon,
+    west: math.max(-180, center.longitude - dLon),
+    east: math.min(180, center.longitude + dLon),
   );
 }
 

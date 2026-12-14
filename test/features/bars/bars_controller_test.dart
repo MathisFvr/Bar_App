@@ -35,6 +35,22 @@ class _StubBarSource implements BarDataSource {
   Future<List<Bar>> fetchNearby(LatLng center, int radiusMeters) async => bars;
 }
 
+class _RadiusBarSource implements BarDataSource {
+  _RadiusBarSource(this._handler);
+
+  final Future<List<Bar>> Function(LatLng center, int radiusMeters) _handler;
+  final List<int> queriedRadii = [];
+
+  @override
+  String get name => 'RadiusStub';
+
+  @override
+  Future<List<Bar>> fetchNearby(LatLng center, int radiusMeters) {
+    queriedRadii.add(radiusMeters);
+    return _handler(center, radiusMeters);
+  }
+}
+
 void main() {
   const dublin = LatLng(53.3498, -6.2603);
   final sampleBars = [
@@ -78,14 +94,27 @@ void main() {
       controller.bars.map((b) => b.bar.id),
       ['node/close', 'node/mid', 'node/far'],
     );
+    expect(controller.closestBar?.bar.id, 'node/close');
+    expect(controller.isClosestOutsideZone, isFalse);
+    expect(
+      controller.otherBars.map((b) => b.bar.id),
+      ['node/mid', 'node/far'],
+    );
 
     controller.setSortMode(SortMode.price);
     expect(
       controller.bars.map((b) => b.bar.id),
       ['node/far', 'node/mid', 'node/close'],
     );
+    // Closest bar stays the nearest regardless of price sort, and otherBars
+    // lists the remaining zone bars sorted by price.
+    expect(controller.closestBar?.bar.id, 'node/close');
+    expect(
+      controller.otherBars.map((b) => b.bar.id),
+      ['node/far', 'node/mid'],
+    );
 
-    // Adding a user price updates sorting immediately.
+    // Adding a user price updates sorting and closestBar price immediately.
     await priceStore.add(
       barId: 'node/close',
       drink: DrinkType.pint,
@@ -95,6 +124,97 @@ void main() {
       controller.bars.map((b) => b.bar.id),
       ['node/close', 'node/far', 'node/mid'],
     );
+    expect(controller.closestBar?.price?.amount, 4.9);
+  });
+
+  test('finds closest bar outside the selected zone when zone is empty', () async {
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    const remoteBar = Bar(
+      id: 'node/remote',
+      name: 'Le Bar du Village Voisin',
+      category: BarCategory.pub,
+      position: LatLng(53.4850, -6.2603), // ~15 km north of Dublin
+    );
+
+    final source = _RadiusBarSource((_, radius) async {
+      if (radius >= 50000) return const [remoteBar];
+      return const [];
+    });
+
+    final controller = BarsController(
+      repository: BarRepository(
+        primary: source,
+        closestSearchRadiiMeters: const [2000, 10000, 50000],
+      ),
+      locationService: _StubLocationService(const LocationFound(dublin)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.start();
+
+    expect(controller.status, SearchStatus.loaded);
+    expect(controller.bars, isEmpty);
+    expect(controller.otherBars, isEmpty);
+    expect(controller.isSearchingClosest, isFalse);
+    expect(controller.isClosestOutsideZone, isTrue);
+    expect(controller.closestBar?.bar.id, 'node/remote');
+    expect(controller.closestBar!.distanceMeters, greaterThan(10000));
+    expect(source.queriedRadii, [1000, 2000, 10000, 50000]);
+
+    // Recording a user price updates the outside-zone closest bar as well.
+    await priceStore.add(
+      barId: 'node/remote',
+      drink: DrinkType.pint,
+      amount: 5.8,
+    );
+    expect(controller.closestBar?.price?.amount, 5.8);
+  });
+
+  test('supports 10 km radius and recovers after closest-bar search error', () async {
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    var shouldFailExpanded = true;
+    const remoteBar = Bar(
+      id: 'node/remote',
+      name: 'Auberge Lointaine',
+      category: BarCategory.bar,
+      position: LatLng(53.5000, -6.2603),
+    );
+
+    final source = _RadiusBarSource((_, radius) async {
+      if (radius <= 10000) return const [];
+      if (shouldFailExpanded) {
+        throw const BarSourceException('timeout');
+      }
+      return const [remoteBar];
+    });
+
+    final controller = BarsController(
+      repository: BarRepository(
+        primary: source,
+        closestSearchRadiiMeters: const [2000, 10000, 50000],
+      ),
+      locationService: _StubLocationService(const LocationFound(dublin)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    controller.setRadius(10000);
+    await controller.search(dublin);
+
+    expect(controller.radiusMeters, 10000);
+    expect(controller.closestBar, isNull);
+    expect(controller.closestSearchError, isNotNull);
+
+    shouldFailExpanded = false;
+    await controller.retryClosestSearch();
+    expect(controller.closestSearchError, isNull);
+    expect(controller.closestBar?.bar.id, 'node/remote');
+    expect(controller.isClosestOutsideZone, isTrue);
   });
 
   test('exposes location issue when GPS permission is denied', () async {

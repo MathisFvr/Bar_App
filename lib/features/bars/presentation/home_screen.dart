@@ -182,12 +182,18 @@ class _RadiusSelector extends StatelessWidget {
               style: const ButtonStyle(
                 visualDensity: VisualDensity.compact,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 6),
+                ),
               ),
               segments: [
                 for (final radius in AppConfig.radiusOptionsMeters)
                   ButtonSegment<int>(
                     value: radius,
-                    label: Text(formatRadius(radius)),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(formatRadius(radius), maxLines: 1),
+                    ),
                   ),
               ],
               selected: {controller.radiusMeters},
@@ -279,6 +285,17 @@ class _StatusBanner extends StatelessWidget {
       return _InfoLine(
         icon: Icons.warning_amber_rounded,
         text: 'Serveur principal saturé : liste peut-être incomplète.',
+        action: TextButton(
+          onPressed: () => unawaited(controller.refresh()),
+          child: const Text('Réessayer'),
+        ),
+      );
+    }
+
+    if (controller.isClosestDegraded) {
+      return _InfoLine(
+        icon: Icons.warning_amber_rounded,
+        text: 'Serveur principal saturé : un bar plus proche pourrait exister.',
         action: TextButton(
           onPressed: () => unawaited(controller.refresh()),
           child: const Text('Réessayer'),

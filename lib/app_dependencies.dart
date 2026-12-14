@@ -1,0 +1,43 @@
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+
+import 'features/bars/data/bar_repository.dart';
+import 'features/bars/data/nominatim_bar_source.dart';
+import 'features/bars/data/overpass_bar_source.dart';
+import 'features/location/location_service.dart';
+import 'features/prices/data/user_price_store.dart';
+
+/// Conteneur des services de l'application.
+///
+/// Toutes les dépendances sont créées ici : pour ajouter une fonctionnalité
+/// (favoris, backend de prix partagés…), on crée son service ici et on le
+/// passe aux écrans qui en ont besoin. Les tests peuvent fournir leurs
+/// propres implémentations.
+class AppDependencies {
+  AppDependencies({
+    required this.barRepository,
+    required this.locationService,
+    required this.priceStore,
+    this.tileProvider,
+  });
+
+  final BarRepository barRepository;
+  final LocationService locationService;
+  final UserPriceStore priceStore;
+  final TileProvider? tileProvider;
+
+  static Future<AppDependencies> create() async {
+    final client = http.Client();
+    final priceStore = UserPriceStore(SharedPreferencesStorage());
+    await priceStore.load();
+
+    return AppDependencies(
+      barRepository: BarRepository(
+        primary: OverpassBarSource(client: client),
+        quick: NominatimBarSource(client: client),
+      ),
+      locationService: const GeolocatorLocationService(),
+      priceStore: priceStore,
+    );
+  }
+}

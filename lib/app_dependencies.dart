@@ -11,6 +11,7 @@ import 'features/prices/data/firebase_auth_service.dart';
 import 'features/prices/data/firestore_price_repository.dart';
 import 'features/prices/data/remote_price_repository.dart';
 import 'features/prices/data/user_price_store.dart';
+import 'features/settings/app_settings_store.dart';
 
 /// Conteneur des services de l'application.
 ///
@@ -23,13 +24,15 @@ class AppDependencies {
     required this.barRepository,
     required this.locationService,
     required this.priceStore,
+    AppSettingsStore? settingsStore,
     this.compassService = const PlatformCompassService(),
     this.tileProvider,
-  });
+  }) : settingsStore = settingsStore ?? AppSettingsStore(InMemoryStorage());
 
   final BarRepository barRepository;
   final LocationService locationService;
   final UserPriceStore priceStore;
+  final AppSettingsStore settingsStore;
   final CompassService compassService;
   final TileProvider? tileProvider;
 
@@ -49,17 +52,23 @@ class AppDependencies {
           )
         : null;
     final priceStore = UserPriceStore(storage, remote: remotePrices);
+    final settingsStore = AppSettingsStore(storage);
     final barRepository = BarRepository(
       primary: OverpassBarSource(client: client),
       quick: NominatimBarSource(client: client),
       storage: storage,
     );
-    await Future.wait([priceStore.load(), barRepository.loadCache()]);
+    await Future.wait([
+      priceStore.load(),
+      barRepository.loadCache(),
+      settingsStore.load(),
+    ]);
 
     return AppDependencies(
       barRepository: barRepository,
       locationService: const GeolocatorLocationService(),
       priceStore: priceStore,
+      settingsStore: settingsStore,
     );
   }
 }

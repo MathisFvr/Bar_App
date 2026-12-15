@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/launcher.dart';
 import '../../prices/data/user_price_store.dart';
@@ -44,6 +45,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final bar = widget.nearby.bar;
     final priceStore = widget.priceStore;
 
@@ -62,7 +64,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
             controller: scrollController,
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
-              Text(bar.name, style: theme.textTheme.headlineSmall),
+              Text(l10n.barDisplayName(bar), style: theme.textTheme.headlineSmall),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
@@ -71,12 +73,12 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                 children: [
                   Chip(
                     visualDensity: VisualDensity.compact,
-                    label: Text(bar.category.label),
+                    label: Text(l10n.categoryLabel(bar.category)),
                   ),
                   Chip(
                     visualDensity: VisualDensity.compact,
                     avatar: const Icon(Icons.near_me_outlined, size: 16),
-                    label: Text(formatDistance(widget.nearby.distanceMeters)),
+                    label: Text(l10n.formatDistance(widget.nearby.distanceMeters)),
                   ),
                 ],
               ),
@@ -84,23 +86,19 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
               _QuickActions(bar: bar),
               const SizedBox(height: 20),
               _SectionTitle(
-                title: 'Prix',
+                title: l10n.pricesSectionTitle,
                 trailing: FilledButton.tonalIcon(
                   onPressed: () => _openAddPriceDialog(context, bar),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Noter un prix'),
+                  label: Text(l10n.addPriceAction),
                 ),
               ),
               const SizedBox(height: 8),
               if (!hasAnyPrice)
                 Text(
                   priceStore.isRemoteEnabled
-                      ? 'Aucun prix disponible pour ce bar pour le moment. '
-                          'Vous pouvez noter un prix constaté sur place : il '
-                          'sera partagé avec les autres utilisateurs.'
-                      : 'Aucun prix disponible pour ce bar pour le moment. '
-                          'Vous pouvez noter un prix constaté sur place : il '
-                          'sera enregistré sur votre téléphone.',
+                      ? l10n.noPricesSharedDescription
+                      : l10n.noPricesLocalDescription,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -111,8 +109,8 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.public, size: 20),
-                    title: Text(price.label),
-                    subtitle: const Text('Source : OpenStreetMap'),
+                    title: Text(l10n.osmPriceLabel(price.label)),
+                    subtitle: Text(l10n.osmSourceSubtitle),
                     trailing: Text(
                       price.value,
                       style: theme.textTheme.titleSmall,
@@ -127,26 +125,26 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                     leading: Icon(_priceIcon(price, priceStore), size: 20),
                     title: Text(
                       price.isHappyHour
-                          ? '${price.drink.label} · Happy hour'
-                          : price.drink.label,
+                          ? l10n.drinkHappyHourTitle(price.drink)
+                          : l10n.drinkLabel(price.drink),
                     ),
-                    subtitle: Text(_priceSubtitle(price, priceStore)),
+                    subtitle: Text(_priceSubtitle(price, priceStore, l10n)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          formatEuro(price.amount),
+                          l10n.formatEuro(price.amount),
                           style: theme.textTheme.titleSmall,
                         ),
                         if (price.pendingSync && priceStore.isRemoteEnabled)
                           IconButton(
-                            tooltip: 'Réessayer le partage',
+                            tooltip: l10n.retryUploadTooltip,
                             icon: const Icon(Icons.sync, size: 20),
                             onPressed: () => _retryPendingSync(context),
                           ),
                         if (priceStore.canDelete(price))
                           IconButton(
-                            tooltip: 'Supprimer',
+                            tooltip: l10n.delete,
                             icon: const Icon(Icons.delete_outline, size: 20),
                             onPressed: () => priceStore.remove(price),
                           ),
@@ -155,37 +153,37 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                   ),
               ],
               const Divider(height: 28),
-              const _SectionTitle(title: 'Informations'),
+              _SectionTitle(title: l10n.informationSectionTitle),
               const SizedBox(height: 4),
               if (bar.address != null)
                 _InfoTile(
                   icon: Icons.place_outlined,
-                  label: 'Adresse',
+                  label: l10n.addressLabel,
                   value: bar.address!,
                 ),
               if (bar.openingHours != null)
                 _InfoTile(
                   icon: Icons.schedule,
-                  label: 'Horaires',
+                  label: l10n.openingHoursLabel,
                   value: bar.openingHours!,
                 ),
               if (bar.happyHours != null)
                 _InfoTile(
                   icon: Icons.celebration_outlined,
-                  label: 'Happy hours',
+                  label: l10n.happyHoursLabel,
                   value: bar.happyHours!,
                 ),
               if (bar.phone != null)
                 _InfoTile(
                   icon: Icons.phone_outlined,
-                  label: 'Téléphone',
+                  label: l10n.phoneLabel,
                   value: bar.phone!,
                   onTap: () => _tryLaunch(context, () => callPhone(bar.phone!)),
                 ),
               if (bar.website != null)
                 _InfoTile(
                   icon: Icons.language,
-                  label: 'Site web',
+                  label: l10n.websiteLabel,
                   value: bar.website!,
                   onTap: () => _tryLaunch(
                     context,
@@ -195,7 +193,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
               if (bar.menuUrl != null)
                 _InfoTile(
                   icon: Icons.menu_book_outlined,
-                  label: 'Carte / Menu',
+                  label: l10n.menuLabel,
                   value: bar.menuUrl!,
                   onTap: () => _tryLaunch(
                     context,
@@ -211,8 +209,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'Aucune information complémentaire renseignée sur '
-                    'OpenStreetMap.',
+                    l10n.noAdditionalOsmInfo,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -225,7 +222,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                   onPressed: () =>
                       _tryLaunch(context, () => openExternal(bar.osmUrl)),
                   icon: const Icon(Icons.open_in_new, size: 18),
-                  label: const Text('Voir ou compléter sur OpenStreetMap'),
+                  label: Text(l10n.viewOrEditOnOsm),
                 ),
               ),
             ],
@@ -252,14 +249,15 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
       isHappyHour: result.isHappyHour,
     );
     if (!context.mounted || !priceStore.isRemoteEnabled) return;
+    final l10n = AppLocalizations.of(context);
     final String message;
     if (saved.pendingSync) {
       final detail = priceStore.lastSyncError;
       message = detail == null
-          ? 'Prix enregistré localement. Il sera partagé dès le retour de la connexion.'
-          : 'En attente de partage ($detail)';
+          ? l10n.priceSavedLocallyOffline
+          : l10n.pricePendingUploadWithDetail(detail);
     } else {
-      message = 'Prix partagé avec la communauté.';
+      message = l10n.priceSharedWithCommunity;
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
@@ -268,9 +266,10 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
     final priceStore = widget.priceStore;
     await priceStore.syncPending();
     if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context);
     final message = priceStore.pendingSyncCount == 0
-        ? 'Prix partagés avec la communauté.'
-        : 'Partage toujours en attente (${priceStore.lastSyncError ?? 'réseau indisponible'})';
+        ? l10n.pricesSharedWithCommunity
+        : l10n.uploadStillPending(priceStore.lastSyncError);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -284,22 +283,20 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
     return Icons.local_offer_outlined;
   }
 
-  static String _priceSubtitle(UserPrice price, UserPriceStore store) {
-    final date = _formatDate(price.recordedAt);
+  static String _priceSubtitle(
+    UserPrice price,
+    UserPriceStore store,
+    AppLocalizations l10n,
+  ) {
     if (price.pendingSync) {
-      return 'Noté le $date · En attente de partage';
+      return l10n.priceSubtitlePending(price.recordedAt);
     }
     if (price.isShared) {
       return store.isMine(price)
-          ? 'Noté par vous le $date · Partagé'
-          : 'Partagé par la communauté le $date';
+          ? l10n.priceSubtitleSharedByYou(price.recordedAt)
+          : l10n.priceSubtitleSharedByCommunity(price.recordedAt);
     }
-    return 'Noté le $date (sur cet appareil)';
-  }
-
-  static String _formatDate(DateTime date) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(date.day)}/${two(date.month)}/${date.year}';
+    return l10n.priceSubtitleLocal(price.recordedAt);
   }
 }
 
@@ -310,6 +307,7 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -317,16 +315,16 @@ class _QuickActions extends StatelessWidget {
         FilledButton.icon(
           onPressed: () => _tryLaunch(
             context,
-            () => openDirections(bar.position, bar.name),
+            () => openDirections(bar.position, l10n.barDisplayName(bar)),
           ),
           icon: const Icon(Icons.directions),
-          label: const Text('Itinéraire'),
+          label: Text(l10n.directionsAction),
         ),
         if (bar.phone != null)
           OutlinedButton.icon(
             onPressed: () => _tryLaunch(context, () => callPhone(bar.phone!)),
             icon: const Icon(Icons.phone_outlined),
-            label: const Text('Appeler'),
+            label: Text(l10n.callAction),
           ),
         if (bar.menuUrl != null)
           OutlinedButton.icon(
@@ -335,7 +333,7 @@ class _QuickActions extends StatelessWidget {
               () => openExternal(Uri.parse(bar.menuUrl!)),
             ),
             icon: const Icon(Icons.menu_book_outlined),
-            label: const Text('Carte'),
+            label: Text(l10n.menuQuickAction),
           ),
         if (bar.website != null)
           OutlinedButton.icon(
@@ -344,7 +342,7 @@ class _QuickActions extends StatelessWidget {
               () => openExternal(Uri.parse(bar.website!)),
             ),
             icon: const Icon(Icons.language),
-            label: const Text('Site'),
+            label: Text(l10n.websiteQuickAction),
           ),
       ],
     );
@@ -421,7 +419,7 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
   void _submit() {
     final amount = parseAmount(_controller.text);
     if (amount == null || amount <= 0 || amount > 500) {
-      setState(() => _error = 'Indiquez un prix valide en euros (ex. 6,50).');
+      setState(() => _error = AppLocalizations.of(context).invalidPriceError);
       return;
     }
     Navigator.of(context).pop((
@@ -434,8 +432,9 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('Noter un prix'),
+      title: Text(l10n.addPriceAction),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -447,7 +446,7 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
               children: [
                 for (final drink in DrinkType.values)
                   ChoiceChip(
-                    label: Text(drink.label),
+                    label: Text(l10n.drinkLabel(drink)),
                     selected: _drink == drink,
                     onSelected: (_) => setState(() => _drink = drink),
                   ),
@@ -456,7 +455,7 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
             const SizedBox(height: 12),
             FilterChip(
               avatar: const Icon(Icons.celebration_outlined, size: 18),
-              label: const Text('Tarif Happy hour'),
+              label: Text(l10n.happyHourPriceChip),
               selected: _isHappyHour,
               onSelected: (selected) => setState(() => _isHappyHour = selected),
             ),
@@ -466,8 +465,8 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: 'Prix en euros',
-                hintText: '6,50',
+                labelText: l10n.priceInEurosLabel,
+                hintText: l10n.priceInputHint,
                 suffixText: '€',
                 errorText: _error,
                 border: const OutlineInputBorder(),
@@ -491,8 +490,8 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
                 Expanded(
                   child: Text(
                     widget.isRemoteEnabled
-                        ? 'Ce prix sera partagé avec les autres utilisateurs.'
-                        : 'Enregistré uniquement sur cet appareil.',
+                        ? l10n.priceWillBeSharedNote
+                        : l10n.priceSavedLocallyNote,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -506,11 +505,11 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: _submit,
-          child: const Text('Enregistrer'),
+          child: Text(l10n.save),
         ),
       ],
     );
@@ -523,8 +522,9 @@ Future<void> _tryLaunch(
 ) async {
   final ok = await action();
   if (!ok && context.mounted) {
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Impossible d\'ouvrir ce lien.')),
+      SnackBar(content: Text(l10n.cannotOpenLink)),
     );
   }
 }

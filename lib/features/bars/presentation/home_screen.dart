@@ -4,10 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app_dependencies.dart';
 import '../../../core/config/app_config.dart';
-import '../../../core/utils/formatters.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/utils/launcher.dart';
 import '../../compass/presentation/bar_compass_view.dart';
 import '../../location/location_service.dart';
+import '../../settings/presentation/settings_view.dart';
 import 'bar_details_sheet.dart';
 import 'bars_controller.dart';
 import 'widgets/bar_list_view.dart';
@@ -66,45 +67,51 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isSettingsTab = _tabIndex == 3;
+
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Bars à proximité'),
-            actions: [
-              IconButton(
-                tooltip: 'Me localiser',
-                icon: const Icon(Icons.my_location),
-                onPressed: _controller.isLocating
-                    ? null
-                    : () => unawaited(_controller.locateAndSearch()),
-              ),
-              IconButton(
-                tooltip: 'Actualiser',
-                icon: const Icon(Icons.refresh),
-                onPressed: _controller.isBusy
-                    ? null
-                    : () => unawaited(_controller.refresh()),
-              ),
-              IconButton(
-                tooltip: 'À propos',
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => _showAbout(context),
-              ),
-            ],
+            title: Text(isSettingsTab ? l10n.settingsTitle : l10n.homeTitle),
+            actions: isSettingsTab
+                ? null
+                : [
+                    IconButton(
+                      tooltip: l10n.locateMeTooltip,
+                      icon: const Icon(Icons.my_location),
+                      onPressed: _controller.isLocating
+                          ? null
+                          : () => unawaited(_controller.locateAndSearch()),
+                    ),
+                    IconButton(
+                      tooltip: l10n.refreshTooltip,
+                      icon: const Icon(Icons.refresh),
+                      onPressed: _controller.isBusy
+                          ? null
+                          : () => unawaited(_controller.refresh()),
+                    ),
+                    IconButton(
+                      tooltip: l10n.aboutTooltip,
+                      icon: const Icon(Icons.info_outline),
+                      onPressed: () => _showAbout(context),
+                    ),
+                  ],
           ),
           body: Column(
             children: [
-              if (_tabIndex != 2) _RadiusSelector(controller: _controller),
-              if (_tabIndex != 2 &&
+              if (_tabIndex < 2) _RadiusSelector(controller: _controller),
+              if (_tabIndex < 2 &&
                   (_controller.totalFound > 0 || _controller.hasSearchQuery))
                 _BarSearchField(controller: _controller),
-              _StatusBanner(
-                controller: _controller,
-                locationService: widget.dependencies.locationService,
-                onPickOnMap: _showMap,
-              ),
+              if (!isSettingsTab)
+                _StatusBanner(
+                  controller: _controller,
+                  locationService: widget.dependencies.locationService,
+                  onPickOnMap: _showMap,
+                ),
               Expanded(
                 child: IndexedStack(
                   index: _tabIndex,
@@ -128,6 +135,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       onPickOnMap: _showMap,
                       isActive: _tabIndex == 2,
                     ),
+                    SettingsView(
+                      settingsStore: widget.dependencies.settingsStore,
+                      onShowAbout: () => _showAbout(context),
+                    ),
                   ],
                 ),
               ),
@@ -136,21 +147,26 @@ class _HomeScreenState extends State<HomeScreen> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tabIndex,
             onDestinationSelected: _selectTab,
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.list_alt_outlined),
-                selectedIcon: Icon(Icons.list_alt),
-                label: 'Liste',
+                icon: const Icon(Icons.list_alt_outlined),
+                selectedIcon: const Icon(Icons.list_alt),
+                label: l10n.tabList,
               ),
               NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Carte',
+                icon: const Icon(Icons.map_outlined),
+                selectedIcon: const Icon(Icons.map),
+                label: l10n.tabMap,
               ),
               NavigationDestination(
-                icon: Icon(Icons.explore_outlined),
-                selectedIcon: Icon(Icons.explore),
-                label: 'Boussole',
+                icon: const Icon(Icons.explore_outlined),
+                selectedIcon: const Icon(Icons.explore),
+                label: l10n.tabCompass,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.settings_outlined),
+                selectedIcon: const Icon(Icons.settings),
+                label: l10n.tabSettings,
               ),
             ],
           ),
@@ -160,21 +176,18 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showAbout(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final priceStore = widget.dependencies.priceStore;
     final isSharedEnabled = priceStore.isRemoteEnabled;
-    final pricesDescription = isSharedEnabled
-        ? 'Prix : partagés par la communauté (Firebase) et complétés par '
-            'OpenStreetMap lorsqu\'ils sont renseignés.'
-        : 'Prix : affichés lorsqu\'ils sont renseignés dans OpenStreetMap, '
-            'ou lorsque vous les avez notés vous-même (enregistrés uniquement '
-            'sur votre téléphone).';
+    final projectLabel = AppConfig.firebaseProjectId.isEmpty
+        ? l10n.customFirebaseProject
+        : AppConfig.firebaseProjectId;
     final statusLines = <String>[
-      if (isSharedEnabled)
-        'Synchronisation Firebase : active (${AppConfig.firebaseProjectId.isEmpty ? 'personnalisée' : AppConfig.firebaseProjectId})',
+      if (isSharedEnabled) l10n.aboutFirebaseActive(projectLabel),
       if (priceStore.pendingSyncCount > 0)
-        'En attente de partage : ${priceStore.pendingSyncCount}',
+        l10n.aboutPendingSync(priceStore.pendingSyncCount),
       if (priceStore.lastSyncError != null)
-        'Dernière erreur de synchro : ${priceStore.lastSyncError}',
+        l10n.aboutLastSyncError(priceStore.lastSyncError!),
     ];
     final statusBlock =
         statusLines.isEmpty ? '' : '\n\n${statusLines.join('\n')}';
@@ -185,10 +198,10 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text(AppConfig.appName),
         content: SingleChildScrollView(
           child: Text(
-            'Trouve les bars, pubs et biergartens les plus proches '
-            '(${AppConfig.supportedCountriesLabel}).\n\n'
-            'Données : © contributeurs OpenStreetMap (licence ODbL).\n\n'
-            '$pricesDescription$statusBlock',
+            l10n.aboutBody(
+              isSharedEnabled: isSharedEnabled,
+              statusBlock: statusBlock,
+            ),
           ),
         ),
         actions: [
@@ -198,17 +211,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.of(dialogContext).pop();
                 unawaited(priceStore.syncPending());
               },
-              child: const Text('Synchroniser'),
+              child: Text(l10n.syncAction),
             ),
           TextButton(
             onPressed: () => openExternal(
               Uri.parse('https://www.openstreetmap.org/copyright'),
             ),
-            child: const Text('Licence OSM'),
+            child: Text(l10n.osmLicense),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Fermer'),
+            child: Text(l10n.close),
           ),
         ],
       ),
@@ -223,6 +236,7 @@ class _RadiusSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Row(
@@ -245,7 +259,7 @@ class _RadiusSelector extends StatelessWidget {
                     value: radius,
                     label: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(formatRadius(radius), maxLines: 1),
+                      child: Text(l10n.formatRadius(radius), maxLines: 1),
                     ),
                   ),
               ],
@@ -310,6 +324,7 @@ class _BarSearchFieldState extends State<_BarSearchField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final hasText = widget.controller.searchQuery.isNotEmpty;
 
     return Padding(
@@ -321,7 +336,7 @@ class _BarSearchFieldState extends State<_BarSearchField> {
         onChanged: widget.controller.setSearchQuery,
         onSubmitted: (_) => FocusScope.of(context).unfocus(),
         decoration: InputDecoration(
-          hintText: 'Rechercher un bar dans le secteur…',
+          hintText: l10n.searchHint,
           isDense: true,
           filled: true,
           fillColor: theme.colorScheme.surfaceContainerHighest.withValues(
@@ -334,7 +349,7 @@ class _BarSearchFieldState extends State<_BarSearchField> {
           ),
           suffixIcon: hasText
               ? IconButton(
-                  tooltip: 'Effacer la recherche',
+                  tooltip: l10n.clearSearch,
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () {
                     widget.controller.clearSearchQuery();
@@ -374,11 +389,12 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     if (controller.isLocating) {
-      return const _InfoLine(
+      return _InfoLine(
         icon: Icons.gps_fixed,
-        text: 'Localisation en cours…',
+        text: l10n.locatingInProgress,
         showProgress: true,
       );
     }
@@ -394,7 +410,7 @@ class _StatusBanner extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _locationMessage(issue),
+                l10n.locationIssueMessage(issue),
                 style: TextStyle(color: theme.colorScheme.onErrorContainer),
               ),
               Wrap(
@@ -402,21 +418,21 @@ class _StatusBanner extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: onPickOnMap,
-                    child: const Text('Choisir sur la carte'),
+                    child: Text(l10n.pickOnMap),
                   ),
                   if (issue == LocationIssue.serviceDisabled)
                     TextButton(
                       onPressed: locationService.openLocationSettings,
-                      child: const Text('Activer'),
+                      child: Text(l10n.enable),
                     ),
                   if (issue == LocationIssue.permissionDeniedForever)
                     TextButton(
                       onPressed: locationService.openAppSettings,
-                      child: const Text('Réglages'),
+                      child: Text(l10n.deviceSettings),
                     ),
                   TextButton(
                     onPressed: () => unawaited(controller.locateAndSearch()),
-                    child: const Text('Réessayer'),
+                    child: Text(l10n.retry),
                   ),
                 ],
               ),
@@ -427,9 +443,9 @@ class _StatusBanner extends StatelessWidget {
     }
 
     if (controller.isRefining) {
-      return const _InfoLine(
+      return _InfoLine(
         icon: Icons.travel_explore,
-        text: 'Premiers résultats affichés, recherche complète en cours…',
+        text: l10n.refiningResults,
         showProgress: true,
       );
     }
@@ -437,10 +453,10 @@ class _StatusBanner extends StatelessWidget {
     if (controller.isDegraded) {
       return _InfoLine(
         icon: Icons.warning_amber_rounded,
-        text: 'Serveur principal saturé : liste peut-être incomplète.',
+        text: l10n.degradedListWarning,
         action: TextButton(
           onPressed: () => unawaited(controller.refresh()),
-          child: const Text('Réessayer'),
+          child: Text(l10n.retry),
         ),
       );
     }
@@ -448,29 +464,16 @@ class _StatusBanner extends StatelessWidget {
     if (controller.isClosestDegraded) {
       return _InfoLine(
         icon: Icons.warning_amber_rounded,
-        text: 'Serveur principal saturé : un bar plus proche pourrait exister.',
+        text: l10n.degradedClosestWarning,
         action: TextButton(
           onPressed: () => unawaited(controller.refresh()),
-          child: const Text('Réessayer'),
+          child: Text(l10n.retry),
         ),
       );
     }
 
     return const SizedBox.shrink();
   }
-
-  static String _locationMessage(LocationIssue issue) => switch (issue) {
-        LocationIssue.serviceDisabled =>
-          'La localisation du téléphone est désactivée.',
-        LocationIssue.permissionDenied =>
-          'L\'accès à la position a été refusé. Il est nécessaire pour '
-              'trouver les bars autour de vous.',
-        LocationIssue.permissionDeniedForever =>
-          'L\'accès à la position est bloqué. Autorisez-le dans les réglages '
-              'de l\'application.',
-        LocationIssue.unavailable =>
-          'Position introuvable pour le moment (signal GPS faible ?).',
-      };
 }
 
 class _InfoLine extends StatelessWidget {

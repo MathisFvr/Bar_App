@@ -8,12 +8,17 @@ class PriceHighlight {
     required this.label,
     required this.amount,
     required this.isUserPrice,
+    this.drink,
     this.isShared = false,
     this.isHappyHour = false,
   });
 
   final String label;
   final double amount;
+
+  /// Type de boisson si le prix provient d'un relevé utilisateur (`null` pour
+  /// les tags OpenStreetMap).
+  final DrinkType? drink;
 
   /// `true` si le prix provient des utilisateurs (local ou partagé), `false`
   /// s'il provient des tags OpenStreetMap.
@@ -45,6 +50,7 @@ PriceHighlight? highlightPrice(Bar bar, List<UserPrice> userPrices) {
       label: label,
       amount: chosen.amount,
       isUserPrice: true,
+      drink: chosen.drink,
       isShared: chosen.isShared,
       isHappyHour: chosen.isHappyHour,
     );

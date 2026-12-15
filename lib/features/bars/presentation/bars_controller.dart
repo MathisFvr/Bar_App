@@ -508,8 +508,11 @@ class BarsController extends ChangeNotifier {
   }
 
   static bool _matchesTokens(Bar bar, List<String> tokens) {
+    final categoryKeywords = bar.category == BarCategory.biergarten
+        ? '${bar.category.label} beer garden'
+        : bar.category.label;
     final haystack = normalizeSearchText(
-      '${bar.name} ${bar.address ?? ''} ${bar.category.label}',
+      '${bar.name} ${bar.address ?? ''} $categoryKeywords',
     );
     for (final token in tokens) {
       if (!haystack.contains(token)) return false;

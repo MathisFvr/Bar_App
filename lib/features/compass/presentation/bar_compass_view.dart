@@ -6,7 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/utils/formatters.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/utils/geo.dart';
 import '../../../core/utils/launcher.dart';
 import '../../bars/domain/bar.dart';
@@ -260,6 +260,7 @@ class _BarCompassViewState extends State<BarCompassView>
     }
 
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final origin = controller.compassOrigin;
     final bearing = bearingDegrees(origin, target.bar.position);
     final distanceMeters = target.distanceMeters;
@@ -332,6 +333,7 @@ class _BarCompassViewState extends State<BarCompassView>
                                   agitationPulse: pulse,
                                   colorScheme: theme.colorScheme,
                                   brightness: theme.brightness,
+                                  cardinalLabels: l10n.compassRoseLabels,
                                 ),
                               ),
                             ),
@@ -341,7 +343,7 @@ class _BarCompassViewState extends State<BarCompassView>
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      formatCompassDistance(distanceMeters),
+                      l10n.formatCompassDistance(distanceMeters),
                       style: theme.textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: isArrived
@@ -352,8 +354,8 @@ class _BarCompassViewState extends State<BarCompassView>
                     const SizedBox(height: 4),
                     Text(
                       isArrived
-                          ? 'La boussole s\'affole : le bar est juste là !'
-                          : '${cardinalDirectionLabel(bearing)} · ${bearing.round()}°',
+                          ? l10n.compassArrivedSubtitle
+                          : '${l10n.cardinalDirectionLabel(bearing)} · ${bearing.round()}°',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: isArrived
@@ -367,9 +369,7 @@ class _BarCompassViewState extends State<BarCompassView>
                       const SizedBox(height: 8),
                       ActionChip(
                         avatar: const Icon(Icons.my_location, size: 16),
-                        label: const Text(
-                          'Cap depuis la zone recherchée · Me localiser',
-                        ),
+                        label: Text(l10n.compassBearingFromAreaChip),
                         onPressed: controller.isLocating
                             ? null
                             : () => unawaited(controller.locateAndSearch()),
@@ -396,6 +396,7 @@ class _BarCompassViewState extends State<BarCompassView>
   Widget _buildEmptyState(BuildContext context) {
     final controller = widget.controller;
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     if (controller.status == SearchStatus.loading ||
         controller.isLocating ||
@@ -410,8 +411,8 @@ class _BarCompassViewState extends State<BarCompassView>
               const SizedBox(height: 16),
               Text(
                 controller.isSearchingClosest
-                    ? 'Recherche du bar le plus proche…'
-                    : 'Localisation et recherche en cours…',
+                    ? l10n.searchingClosestShort
+                    : l10n.locatingAndSearching,
                 textAlign: TextAlign.center,
               ),
             ],
@@ -434,15 +435,14 @@ class _BarCompassViewState extends State<BarCompassView>
               ),
               const SizedBox(height: 12),
               Text(
-                controller.errorMessage ??
-                    'Impossible de récupérer les bars pour le moment.',
+                l10n.barsFetchError,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: () => unawaited(controller.refresh()),
                 icon: const Icon(Icons.refresh),
-                label: const Text('Réessayer'),
+                label: Text(l10n.retry),
               ),
             ],
           ),
@@ -463,14 +463,13 @@ class _BarCompassViewState extends State<BarCompassView>
             ),
             const SizedBox(height: 12),
             Text(
-              'Aucun bar ciblé pour la boussole',
+              l10n.noCompassTargetTitle,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: 6),
             Text(
-              'Activez votre position GPS ou sélectionnez un lieu sur la carte '
-              'pour pointer vers le bar le plus proche.',
+              l10n.noCompassTargetSubtitle,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -485,12 +484,12 @@ class _BarCompassViewState extends State<BarCompassView>
                 FilledButton.icon(
                   onPressed: () => unawaited(controller.locateAndSearch()),
                   icon: const Icon(Icons.my_location),
-                  label: const Text('Me localiser'),
+                  label: Text(l10n.locateMeAction),
                 ),
                 OutlinedButton.icon(
                   onPressed: widget.onPickOnMap,
                   icon: const Icon(Icons.map_outlined),
-                  label: const Text('Carte'),
+                  label: Text(l10n.mapAction),
                 ),
               ],
             ),
@@ -521,6 +520,7 @@ class _DirectionStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     if (isArrived) {
       return Container(
@@ -536,7 +536,9 @@ class _DirectionStatusPill extends StatelessWidget {
             const Icon(Icons.explore, size: 18, color: Color(0xFFD98200)),
             const SizedBox(width: 8),
             Text(
-              'Vous y êtes ! (< ${AppConfig.compassArrivalRadiusMeters.round()} m)',
+              l10n.compassArrivedTitle(
+                AppConfig.compassArrivalRadiusMeters.round(),
+              ),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: theme.brightness == Brightness.dark
                     ? const Color(0xFFFFE082)
@@ -550,7 +552,7 @@ class _DirectionStatusPill extends StatelessWidget {
     }
 
     if (hasHeading) {
-      final hint = relativeDirectionHint(relativeDegrees);
+      final hint = l10n.relativeDirectionHint(relativeDegrees);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
@@ -602,8 +604,8 @@ class _DirectionStatusPill extends StatelessWidget {
           Flexible(
             child: Text(
               sensorUnavailable
-                  ? 'Capteur boussole indisponible · Nord en haut'
-                  : 'Direction ${cardinalDirectionLabel(bearingDegrees)} · Nord en haut',
+                  ? l10n.compassSensorUnavailableNorthUp
+                  : l10n.compassHeadingNorthUp(bearingDegrees),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
@@ -635,6 +637,7 @@ class _CompassTargetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final bar = nearby.bar;
     final price = nearby.price;
 
@@ -677,7 +680,7 @@ class _CompassTargetCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          bar.name,
+                          l10n.barDisplayName(bar),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -686,7 +689,7 @@ class _CompassTargetCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          bar.address ?? bar.category.label,
+                          bar.address ?? l10n.categoryLabel(bar.category),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -710,7 +713,7 @@ class _CompassTargetCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        price.display,
+                        l10n.formatPriceHighlight(price),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: price.isUserPrice
                               ? theme.colorScheme.onSecondaryContainer
@@ -728,8 +731,8 @@ class _CompassTargetCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       isOutsideZone
-                          ? 'Bar le plus proche (hors zone ${formatRadius(radiusMeters)})'
-                          : 'Bar le plus proche',
+                          ? l10n.closestBarOutsideZoneCompass(radiusMeters)
+                          : l10n.closestBarLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -743,18 +746,20 @@ class _CompassTargetCard extends StatelessWidget {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: () async {
-                      final ok = await openDirections(bar.position, bar.name);
+                      final ok = await openDirections(
+                        bar.position,
+                        l10n.barDisplayName(bar),
+                      );
                       if (!ok && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content:
-                                Text('Impossible d\'ouvrir l\'itinéraire.'),
+                          SnackBar(
+                            content: Text(l10n.cannotOpenDirections),
                           ),
                         );
                       }
                     },
                     icon: const Icon(Icons.directions, size: 16),
-                    label: const Text('Itinéraire'),
+                    label: Text(l10n.directionsAction),
                   ),
                 ],
               ),

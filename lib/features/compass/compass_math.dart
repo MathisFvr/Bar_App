@@ -53,11 +53,15 @@ double agitatedPulse(double cycleProgress) {
 
 /// Formate la distance pour la boussole : précis au mètre sous 100 m pour
 /// visualiser l'approche sous les 10 m.
-String formatCompassDistance(double meters) {
+String formatCompassDistance(double meters, {String decimalSeparator = ','}) {
   if (meters < 1) return '< 1 m';
   if (meters < 100) return '${meters.round()} m';
-  return formatDistance(meters);
+  return formatDistance(meters, decimalSeparator: decimalSeparator);
 }
+
+/// Indice `[0, 7]` de la direction cardinale (0 = Nord, 1 = Nord-Est, …, 7 = Nord-Ouest).
+int cardinalDirectionIndex(double bearingDeg) =>
+    ((normalizeDegrees(bearingDeg) + 22.5) ~/ 45) % 8;
 
 /// Direction cardinale en français pour un azimut en degrés.
 String cardinalDirectionLabel(double bearingDeg) {
@@ -71,18 +75,42 @@ String cardinalDirectionLabel(double bearingDeg) {
     'Ouest',
     'Nord-Ouest',
   ];
-  final index = ((normalizeDegrees(bearingDeg) + 22.5) ~/ 45) % 8;
-  return labels[index];
+  return labels[cardinalDirectionIndex(bearingDeg)];
+}
+
+/// Direction relative simplifiée par rapport à l'orientation du téléphone.
+enum RelativeDirection {
+  straightAhead,
+  slightlyRight,
+  right,
+  slightlyLeft,
+  left,
+  behind,
+}
+
+/// Calcule la direction relative simplifiée pour un angle relatif en degrés.
+RelativeDirection relativeDirection(double relativeDegrees) {
+  final signed = shortestAngleDeltaDegrees(0, relativeDegrees);
+  final absAngle = signed.abs();
+  if (absAngle <= 15) return RelativeDirection.straightAhead;
+  if (absAngle >= 160) return RelativeDirection.behind;
+  if (signed > 0) {
+    return absAngle <= 55
+        ? RelativeDirection.slightlyRight
+        : RelativeDirection.right;
+  }
+  return absAngle <= 55
+      ? RelativeDirection.slightlyLeft
+      : RelativeDirection.left;
 }
 
 /// Indication directionnelle relative par rapport à l'orientation du téléphone.
-String relativeDirectionHint(double relativeDegrees) {
-  final signed = shortestAngleDeltaDegrees(0, relativeDegrees);
-  final absAngle = signed.abs();
-  if (absAngle <= 15) return 'Tout droit';
-  if (absAngle >= 160) return 'Derrière vous';
-  if (signed > 0) {
-    return absAngle <= 55 ? 'Légèrement à droite' : 'À droite';
-  }
-  return absAngle <= 55 ? 'Légèrement à gauche' : 'À gauche';
-}
+String relativeDirectionHint(double relativeDegrees) =>
+    switch (relativeDirection(relativeDegrees)) {
+      RelativeDirection.straightAhead => 'Tout droit',
+      RelativeDirection.slightlyRight => 'Légèrement à droite',
+      RelativeDirection.right => 'À droite',
+      RelativeDirection.slightlyLeft => 'Légèrement à gauche',
+      RelativeDirection.left => 'À gauche',
+      RelativeDirection.behind => 'Derrière vous',
+    };

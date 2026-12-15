@@ -5,7 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/utils/formatters.dart';
+import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/geo.dart';
 import '../../../../core/utils/launcher.dart';
 import '../../domain/bar.dart';
@@ -134,6 +134,7 @@ class _BarMapViewState extends State<BarMapView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final controller = widget.controller;
     final searchCenter = controller.searchCenter;
     final userPosition = controller.userPosition;
@@ -220,9 +221,9 @@ class _BarMapViewState extends State<BarMapView> {
                     child: _UserPositionDot(color: theme.colorScheme.primary),
                   ),
                 for (final nearby in orderedOtherBars)
-                  _barMarker(theme, nearby, isClosest: false),
+                  _barMarker(theme, l10n, nearby, isClosest: false),
                 if (highlightedClosest != null)
-                  _barMarker(theme, highlightedClosest, isClosest: true),
+                  _barMarker(theme, l10n, highlightedClosest, isClosest: true),
               ],
             ),
             SimpleAttributionLayer.singleLink(
@@ -242,7 +243,7 @@ class _BarMapViewState extends State<BarMapView> {
               child: FilledButton.icon(
                 onPressed: controller.isBusy ? null : _searchCurrentArea,
                 icon: const Icon(Icons.search, size: 18),
-                label: const Text('Chercher dans cette zone'),
+                label: Text(l10n.searchThisArea),
               ),
             ),
           )
@@ -262,14 +263,14 @@ class _BarMapViewState extends State<BarMapView> {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          'Aucun bar pour « ${controller.searchQuery.trim()} »',
+                          l10n.noBarsForQuery(controller.searchQuery.trim()),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall,
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Effacer la recherche',
+                        tooltip: l10n.clearSearch,
                         visualDensity: VisualDensity.compact,
                         icon: const Icon(Icons.close, size: 18),
                         onPressed: controller.clearSearchQuery,
@@ -313,7 +314,7 @@ class _BarMapViewState extends State<BarMapView> {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        'Recherche du bar le plus proche…',
+                        l10n.searchingClosestShort,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -328,6 +329,7 @@ class _BarMapViewState extends State<BarMapView> {
 
   Marker _barMarker(
     ThemeData theme,
+    AppLocalizations l10n,
     NearbyBar nearby, {
     required bool isClosest,
   }) {
@@ -377,7 +379,7 @@ class _BarMapViewState extends State<BarMapView> {
                       const SizedBox(width: 2),
                     ],
                     Text(
-                      formatEuro(price.amount),
+                      l10n.formatEuro(price.amount),
                       maxLines: 1,
                       overflow: TextOverflow.clip,
                       style: TextStyle(
@@ -454,6 +456,7 @@ class _ClosestMapBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -477,14 +480,14 @@ class _ClosestMapBanner extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Bar le plus proche (hors zone)',
+                      l10n.closestBarOutsideZoneMap,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
-                      '${nearby.bar.name} · ${formatDistance(nearby.distanceMeters)}',
+                      '${l10n.barDisplayName(nearby.bar)} · ${l10n.formatDistance(nearby.distanceMeters)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
@@ -493,7 +496,7 @@ class _ClosestMapBanner extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Voir sur la carte',
+                tooltip: l10n.showOnMapTooltip,
                 icon: const Icon(Icons.center_focus_strong),
                 onPressed: onFocus,
               ),

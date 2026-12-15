@@ -1,27 +1,33 @@
-/// Formate une distance : « 350 m » ou « 1,2 km ».
-String formatDistance(double meters) {
+/// Formate une distance : « 350 m » ou « 1,2 km » (ou « 1.2 km »).
+String formatDistance(double meters, {String decimalSeparator = ','}) {
   if (meters < 1000) {
     final rounded = (meters / 10).round() * 10;
     return '$rounded m';
   }
   final km = meters / 1000;
   final text = km < 10 ? km.toStringAsFixed(1) : km.toStringAsFixed(0);
-  return '${text.replaceAll('.', ',')} km';
+  return '${text.replaceAll('.', decimalSeparator)} km';
 }
 
 /// Formate un rayon de recherche : « 500 m », « 2 km ».
-String formatRadius(int meters) {
+String formatRadius(int meters, {String decimalSeparator = ','}) {
   if (meters < 1000) return '$meters m';
   final km = meters / 1000;
   final text = km == km.roundToDouble()
       ? km.toStringAsFixed(0)
-      : km.toStringAsFixed(1).replaceAll('.', ',');
+      : km.toStringAsFixed(1).replaceAll('.', decimalSeparator);
   return '$text km';
 }
 
-/// Formate un prix en euros : « 6,50 € ».
-String formatEuro(double amount) =>
-    '${amount.toStringAsFixed(2).replaceAll('.', ',')} €';
+/// Formate un prix en euros : « 6,50 € » ou « €6.50 ».
+String formatEuro(
+  double amount, {
+  String decimalSeparator = ',',
+  bool symbolBefore = false,
+}) {
+  final number = amount.toStringAsFixed(2).replaceAll('.', decimalSeparator);
+  return symbolBefore ? '€$number' : '$number €';
+}
 
 /// Lit un montant saisi par l'utilisateur (« 6,5 », « 6.50 », « 6 € »).
 /// Renvoie `null` si la saisie n'est pas un montant valide.

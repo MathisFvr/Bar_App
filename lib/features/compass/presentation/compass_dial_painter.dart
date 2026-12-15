@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// Dessine le cadran de boussole d'inspiration nautique / Sea of Thieves :
@@ -14,7 +15,19 @@ class CompassDialPainter extends CustomPainter {
     required this.agitationPulse,
     required this.colorScheme,
     required this.brightness,
+    this.cardinalLabels = defaultCardinalLabels,
   });
+
+  static const List<String> defaultCardinalLabels = [
+    'N',
+    'NE',
+    'E',
+    'SE',
+    'S',
+    'SO',
+    'O',
+    'NO',
+  ];
 
   /// Rotation de la rose des vents (en radians, `-heading` pour que `N` pointe
   /// vers le Nord réel).
@@ -34,6 +47,10 @@ class CompassDialPainter extends CustomPainter {
 
   final ColorScheme colorScheme;
   final Brightness brightness;
+
+  /// Libellés des 8 points cardinaux/intercardinaux dans le sens horaire
+  /// en partant du Nord.
+  final List<String> cardinalLabels;
 
   static const Color _brassLight = Color(0xFFE7C266);
   static const Color _brassMid = Color(0xFFB58938);
@@ -181,15 +198,17 @@ class CompassDialPainter extends CustomPainter {
     canvas.restore();
 
     // Points cardinaux et intercardinaux maintenus droits pour rester lisibles.
-    const cardinals = [
-      (label: 'N', deg: 0.0, primary: true, isNorth: true),
-      (label: 'NE', deg: 45.0, primary: false, isNorth: false),
-      (label: 'E', deg: 90.0, primary: true, isNorth: false),
-      (label: 'SE', deg: 135.0, primary: false, isNorth: false),
-      (label: 'S', deg: 180.0, primary: true, isNorth: false),
-      (label: 'SO', deg: 225.0, primary: false, isNorth: false),
-      (label: 'O', deg: 270.0, primary: true, isNorth: false),
-      (label: 'NO', deg: 315.0, primary: false, isNorth: false),
+    final labels =
+        cardinalLabels.length == 8 ? cardinalLabels : defaultCardinalLabels;
+    final cardinals = [
+      (label: labels[0], deg: 0.0, primary: true, isNorth: true),
+      (label: labels[1], deg: 45.0, primary: false, isNorth: false),
+      (label: labels[2], deg: 90.0, primary: true, isNorth: false),
+      (label: labels[3], deg: 135.0, primary: false, isNorth: false),
+      (label: labels[4], deg: 180.0, primary: true, isNorth: false),
+      (label: labels[5], deg: 225.0, primary: false, isNorth: false),
+      (label: labels[6], deg: 270.0, primary: true, isNorth: false),
+      (label: labels[7], deg: 315.0, primary: false, isNorth: false),
     ];
 
     final labelRadius = dialRadius - 26;
@@ -385,5 +404,6 @@ class CompassDialPainter extends CustomPainter {
       oldDelegate.isAligned != isAligned ||
       oldDelegate.agitationPulse != agitationPulse ||
       oldDelegate.colorScheme != colorScheme ||
-      oldDelegate.brightness != brightness;
+      oldDelegate.brightness != brightness ||
+      !listEquals(oldDelegate.cardinalLabels, cardinalLabels);
 }

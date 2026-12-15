@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/utils/formatters.dart';
+import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/launcher.dart';
 import '../../domain/bar.dart';
 import '../bars_controller.dart';
@@ -30,17 +30,18 @@ class BarListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final bars = controller.bars;
 
     if (controller.status == SearchStatus.loading ||
         (bars.isEmpty && (controller.isLocating || controller.isRefining))) {
-      return const _CenteredMessage(
+      return _CenteredMessage(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Recherche des bars à proximité…'),
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(l10n.searchingNearbyBars),
           ],
         ),
       );
@@ -58,15 +59,14 @@ class BarListView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              controller.errorMessage ??
-                  'Impossible de récupérer les bars pour le moment.',
+              l10n.barsFetchError,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () => unawaited(controller.refresh()),
               icon: const Icon(Icons.refresh),
-              label: const Text('Réessayer'),
+              label: Text(l10n.retry),
             ),
           ],
         ),
@@ -174,6 +174,7 @@ class _ClosestBarSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final closest = controller.closestBar;
     final isOutsideZone = controller.isClosestOutsideZone;
 
@@ -192,7 +193,7 @@ class _ClosestBarSection extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Le bar le plus proche',
+                  l10n.closestBarTitle,
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.w700,
@@ -210,7 +211,7 @@ class _ClosestBarSection extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    'Hors zone (${formatRadius(controller.radiusMeters)})',
+                    l10n.outsideZoneBadge(controller.radiusMeters),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onTertiaryContainer,
                       fontWeight: FontWeight.w600,
@@ -250,13 +251,13 @@ class _ClosestBarSection extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      controller.closestSearchError!,
+                      l10n.closestSearchError,
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
                   TextButton(
                     onPressed: () => unawaited(controller.retryClosestSearch()),
-                    child: const Text('Réessayer'),
+                    child: Text(l10n.retry),
                   ),
                 ],
               ),
@@ -277,8 +278,7 @@ class _ClosestBarSection extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Aucun bar trouvé en ${AppConfig.supportedCountriesLabel} '
-                      'autour de ce point.',
+                      l10n.noBarsFoundInCountries,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -313,6 +313,7 @@ class _ClosestBarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final bar = nearby.bar;
     final price = nearby.price;
 
@@ -348,7 +349,7 @@ class _ClosestBarCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          bar.name,
+                          l10n.barDisplayName(bar),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -357,7 +358,7 @@ class _ClosestBarCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _subtitle(bar),
+                          _subtitle(bar, l10n),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -376,7 +377,7 @@ class _ClosestBarCard extends StatelessWidget {
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  'Happy hour : ${bar.happyHours}',
+                                  l10n.happyHourLine(bar.happyHours!),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.labelSmall?.copyWith(
@@ -405,7 +406,7 @@ class _ClosestBarCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Text(
-                          formatDistance(nearby.distanceMeters),
+                          l10n.formatDistance(nearby.distanceMeters),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onPrimary,
                             fontWeight: FontWeight.w700,
@@ -426,7 +427,7 @@ class _ClosestBarCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            price.display,
+                            l10n.formatPriceHighlight(price),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: price.isUserPrice
                                   ? theme.colorScheme.onSecondaryContainer
@@ -453,8 +454,8 @@ class _ClosestBarCard extends StatelessWidget {
                   children: [
                     Text(
                       isOutsideZone
-                          ? 'Au-delà du rayon de ${formatRadius(radiusMeters)}'
-                          : 'Distance la plus courte',
+                          ? l10n.beyondRadiusLabel(radiusMeters)
+                          : l10n.shortestDistanceLabel,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -472,7 +473,7 @@ class _ClosestBarCard extends StatelessWidget {
                             ),
                             onPressed: onOpenCompass,
                             icon: const Icon(Icons.explore_outlined, size: 16),
-                            label: const Text('Guider'),
+                            label: Text(l10n.guideAction),
                           ),
                         TextButton.icon(
                           style: TextButton.styleFrom(
@@ -481,20 +482,20 @@ class _ClosestBarCard extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           onPressed: () async {
-                            final ok =
-                                await openDirections(bar.position, bar.name);
+                            final ok = await openDirections(
+                              bar.position,
+                              l10n.barDisplayName(bar),
+                            );
                             if (!ok && context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Impossible d\'ouvrir l\'itinéraire.',
-                                  ),
+                                SnackBar(
+                                  content: Text(l10n.cannotOpenDirections),
                                 ),
                               );
                             }
                           },
                           icon: const Icon(Icons.directions, size: 16),
-                          label: const Text('Itinéraire'),
+                          label: Text(l10n.directionsAction),
                         ),
                       ],
                     ),
@@ -522,12 +523,7 @@ class _ClosestSearchingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scope = switch (probedRadiusMeters) {
-      null => '',
-      final r when r >= AppConfig.globalFallbackRadiusMeters =>
-        ' en ${AppConfig.supportedCountriesLabel}',
-      final r => ' (jusqu\'à ${formatRadius(r)})',
-    };
+    final l10n = AppLocalizations.of(context);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -544,8 +540,10 @@ class _ClosestSearchingCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Aucun bar dans ${formatRadius(radiusMeters)}. '
-                'Recherche du bar le plus proche$scope…',
+                l10n.searchingClosestOutsideZone(
+                  radiusMeters,
+                  probedRadiusMeters,
+                ),
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -564,19 +562,14 @@ class _SearchResultsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final displayed = controller.filteredBars.length;
     final total = controller.filteredTotalCount;
-    final radiusLabel = formatRadius(controller.radiusMeters);
-
-    final String subtitle;
-    if (displayed == 0) {
-      subtitle = 'Aucun résultat · $radiusLabel';
-    } else if (total > displayed) {
-      subtitle = '$displayed affichés sur $total résultats · $radiusLabel';
-    } else {
-      final count = displayed == 1 ? '1 résultat' : '$displayed résultats';
-      subtitle = '$count · $radiusLabel';
-    }
+    final subtitle = l10n.searchResultsSubtitle(
+      displayed: displayed,
+      total: total,
+      radiusMeters: controller.radiusMeters,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -587,7 +580,7 @@ class _SearchResultsHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Résultats dans le secteur',
+                  l10n.searchResultsTitle,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -608,14 +601,14 @@ class _SearchResultsHeader extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              segments: const [
+              segments: [
                 ButtonSegment<SortMode>(
                   value: SortMode.distance,
-                  label: Text('Distance'),
+                  label: Text(l10n.sortDistance),
                 ),
                 ButtonSegment<SortMode>(
                   value: SortMode.price,
-                  label: Text('Prix'),
+                  label: Text(l10n.sortPrice),
                 ),
               ],
               selected: {controller.sortMode},
@@ -636,8 +629,8 @@ class _NoSearchResultsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final query = controller.searchQuery.trim();
-    final radiusLabel = formatRadius(controller.radiusMeters);
     int? nextRadius;
     for (final radius in AppConfig.radiusOptionsMeters) {
       if (radius > controller.radiusMeters) {
@@ -660,7 +653,7 @@ class _NoSearchResultsCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Aucun bar trouvé pour « $query » dans un rayon de $radiusLabel.',
+              l10n.noSearchResultsFor(query, controller.radiusMeters),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleSmall,
             ),
@@ -673,13 +666,13 @@ class _NoSearchResultsCard extends StatelessWidget {
                 FilledButton.tonalIcon(
                   onPressed: controller.clearSearchQuery,
                   icon: const Icon(Icons.close),
-                  label: const Text('Effacer la recherche'),
+                  label: Text(l10n.clearSearch),
                 ),
                 if (nextRadius != null)
                   OutlinedButton.icon(
                     onPressed: () => controller.setRadius(nextRadius!),
                     icon: const Icon(Icons.radar),
-                    label: Text('Élargir à ${formatRadius(nextRadius)}'),
+                    label: Text(l10n.expandRadiusTo(nextRadius)),
                   ),
               ],
             ),
@@ -698,24 +691,18 @@ class _ZoneBarsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final otherDisplayed = controller.otherBars.length;
     final totalOther = controller.totalOtherFound;
-    final radiusLabel = formatRadius(controller.radiusMeters);
 
     final title = controller.isSearchAroundUser
-        ? 'Autres bars autour de vous'
-        : 'Autres bars dans la zone';
-
-    final String subtitle;
-    if (otherDisplayed == 0) {
-      subtitle = 'Rayon de $radiusLabel';
-    } else if (totalOther > otherDisplayed) {
-      subtitle = '$otherDisplayed affichés sur $totalOther · $radiusLabel';
-    } else {
-      final count =
-          otherDisplayed == 1 ? '1 autre bar' : '$otherDisplayed autres bars';
-      subtitle = '$count · $radiusLabel';
-    }
+        ? l10n.otherBarsNearYou
+        : l10n.otherBarsInArea;
+    final subtitle = l10n.zoneBarsSubtitle(
+      displayed: otherDisplayed,
+      total: totalOther,
+      radiusMeters: controller.radiusMeters,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -747,14 +734,14 @@ class _ZoneBarsHeader extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              segments: const [
+              segments: [
                 ButtonSegment<SortMode>(
                   value: SortMode.distance,
-                  label: Text('Distance'),
+                  label: Text(l10n.sortDistance),
                 ),
                 ButtonSegment<SortMode>(
                   value: SortMode.price,
-                  label: Text('Prix'),
+                  label: Text(l10n.sortPrice),
                 ),
               ],
               selected: {controller.sortMode},
@@ -779,9 +766,9 @@ class _EmptyZoneCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final suggestedRadius = _suggestedNextRadius(controller);
     final hasClosestInZone = controller.bars.isNotEmpty;
-    final radiusLabel = formatRadius(controller.radiusMeters);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -798,14 +785,14 @@ class _EmptyZoneCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               hasClosestInZone
-                  ? 'Aucun autre bar dans un rayon de $radiusLabel.'
-                  : 'Aucun bar dans un rayon de $radiusLabel.',
+                  ? l10n.noOtherBarsInRadius(controller.radiusMeters)
+                  : l10n.noBarsInRadius(controller.radiusMeters),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleSmall,
             ),
             const SizedBox(height: 4),
             Text(
-              'Couverture : ${AppConfig.supportedCountriesLabel}.',
+              l10n.coverageLabel,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -821,12 +808,12 @@ class _EmptyZoneCard extends StatelessWidget {
                   FilledButton.tonalIcon(
                     onPressed: () => controller.setRadius(suggestedRadius),
                     icon: const Icon(Icons.radar),
-                    label: Text('Élargir à ${formatRadius(suggestedRadius)}'),
+                    label: Text(l10n.expandRadiusTo(suggestedRadius)),
                   ),
                 OutlinedButton.icon(
                   onPressed: onPickOnMap,
                   icon: const Icon(Icons.map_outlined),
-                  label: const Text('Choisir sur la carte'),
+                  label: Text(l10n.pickOnMap),
                 ),
               ],
             ),
@@ -873,6 +860,7 @@ class _IdleFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     return _CenteredMessage(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -884,14 +872,13 @@ class _IdleFallback extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Où souhaitez-vous chercher ?',
+            l10n.whereToSearchTitle,
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'Activez la localisation ou sélectionnez un lieu en '
-            '${AppConfig.supportedCountriesLabel}.',
+            l10n.whereToSearchSubtitle,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -904,12 +891,12 @@ class _IdleFallback extends StatelessWidget {
               FilledButton.icon(
                 onPressed: () => unawaited(controller.locateAndSearch()),
                 icon: const Icon(Icons.my_location),
-                label: const Text('Me localiser'),
+                label: Text(l10n.locateMeAction),
               ),
               OutlinedButton.icon(
                 onPressed: onPickOnMap,
                 icon: const Icon(Icons.map_outlined),
-                label: const Text('Carte'),
+                label: Text(l10n.mapAction),
               ),
             ],
           ),
@@ -945,6 +932,7 @@ class _BarTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final bar = nearby.bar;
     final price = nearby.price;
 
@@ -968,14 +956,14 @@ class _BarTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      bar.name,
+                      l10n.barDisplayName(bar),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _subtitle(bar),
+                      _subtitle(bar, l10n),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -994,7 +982,7 @@ class _BarTile extends StatelessWidget {
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              'Happy hour : ${bar.happyHours}',
+                              l10n.happyHourLine(bar.happyHours!),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
@@ -1014,7 +1002,7 @@ class _BarTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    formatDistance(nearby.distanceMeters),
+                    l10n.formatDistance(nearby.distanceMeters),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.primary,
                     ),
@@ -1033,7 +1021,7 @@ class _BarTile extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        price.display,
+                        l10n.formatPriceHighlight(price),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: price.isUserPrice
                               ? theme.colorScheme.onSecondaryContainer
@@ -1059,10 +1047,11 @@ IconData _categoryIcon(BarCategory category) => switch (category) {
       BarCategory.biergarten => Icons.deck,
     };
 
-String _subtitle(Bar bar) {
+String _subtitle(Bar bar, AppLocalizations l10n) {
+  final category = l10n.categoryLabel(bar.category);
   final address = bar.address;
-  if (address == null || address.isEmpty) return bar.category.label;
-  return '${bar.category.label} · $address';
+  if (address == null || address.isEmpty) return category;
+  return '$category · $address';
 }
 
 class _CenteredMessage extends StatelessWidget {

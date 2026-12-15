@@ -5,6 +5,7 @@ import 'core/config/app_config.dart';
 import 'features/bars/data/bar_repository.dart';
 import 'features/bars/data/nominatim_bar_source.dart';
 import 'features/bars/data/overpass_bar_source.dart';
+import 'features/compass/compass_service.dart';
 import 'features/location/location_service.dart';
 import 'features/prices/data/firebase_auth_service.dart';
 import 'features/prices/data/firestore_price_repository.dart';
@@ -22,12 +23,14 @@ class AppDependencies {
     required this.barRepository,
     required this.locationService,
     required this.priceStore,
+    this.compassService = const PlatformCompassService(),
     this.tileProvider,
   });
 
   final BarRepository barRepository;
   final LocationService locationService;
   final UserPriceStore priceStore;
+  final CompassService compassService;
   final TileProvider? tileProvider;
 
   static Future<AppDependencies> create() async {

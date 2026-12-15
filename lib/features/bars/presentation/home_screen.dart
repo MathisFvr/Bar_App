@@ -6,6 +6,7 @@ import '../../../app_dependencies.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/launcher.dart';
+import '../../compass/presentation/bar_compass_view.dart';
 import '../../location/location_service.dart';
 import 'bar_details_sheet.dart';
 import 'bars_controller.dart';
@@ -53,6 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showMap() => setState(() => _tabIndex = 1);
 
+  void _showCompass() => setState(() => _tabIndex = 2);
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -85,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: Column(
             children: [
-              _RadiusSelector(controller: _controller),
+              if (_tabIndex != 2) _RadiusSelector(controller: _controller),
               _StatusBanner(
                 controller: _controller,
                 locationService: widget.dependencies.locationService,
@@ -99,11 +102,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       controller: _controller,
                       onBarTap: _openDetails,
                       onPickOnMap: _showMap,
+                      onOpenCompass: _showCompass,
                     ),
                     BarMapView(
                       controller: _controller,
                       onBarTap: _openDetails,
                       tileProvider: widget.dependencies.tileProvider,
+                    ),
+                    BarCompassView(
+                      controller: _controller,
+                      locationService: widget.dependencies.locationService,
+                      compassService: widget.dependencies.compassService,
+                      onBarTap: _openDetails,
+                      onPickOnMap: _showMap,
+                      isActive: _tabIndex == 2,
                     ),
                   ],
                 ),
@@ -123,6 +135,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icon(Icons.map_outlined),
                 selectedIcon: Icon(Icons.map),
                 label: 'Carte',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.explore_outlined),
+                selectedIcon: Icon(Icons.explore),
+                label: 'Boussole',
               ),
             ],
           ),

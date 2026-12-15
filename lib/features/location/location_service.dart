@@ -40,6 +40,10 @@ class LocationFailed extends LocationResult {
 abstract interface class LocationService {
   Future<LocationResult> currentPosition();
 
+  /// Flux continu de la position GPS (utilisé par la boussole). Renvoie un
+  /// flux vide si la localisation n'est pas disponible ou autorisée.
+  Stream<LatLng> positionStream();
+
   Future<bool> openAppSettings();
 
   Future<bool> openLocationSettings();
@@ -91,6 +95,29 @@ class GeolocatorLocationService implements LocationService {
       return const LocationFailed(LocationIssue.permissionDenied);
     } catch (_) {
       return const LocationFailed(LocationIssue.unavailable);
+    }
+  }
+
+  @override
+  Stream<LatLng> positionStream() async* {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        return;
+      }
+      final stream = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+          distanceFilter: 1,
+        ),
+      );
+      await for (final position in stream) {
+        yield LatLng(position.latitude, position.longitude);
+      }
+    } catch (_) {
+      // Flux interrompu ou indisponible (GPS désactivé, permission révoquée…).
     }
   }
 

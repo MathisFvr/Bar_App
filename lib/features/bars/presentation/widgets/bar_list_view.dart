@@ -17,11 +17,13 @@ class BarListView extends StatelessWidget {
     required this.controller,
     required this.onBarTap,
     required this.onPickOnMap,
+    this.onOpenCompass,
   });
 
   final BarsController controller;
   final ValueChanged<NearbyBar> onBarTap;
   final VoidCallback onPickOnMap;
+  final VoidCallback? onOpenCompass;
 
   static const LatLng _parisCenter = LatLng(48.8566, 2.3522);
   static const LatLng _dublinCenter = LatLng(53.3498, -6.2603);
@@ -97,6 +99,7 @@ class BarListView extends StatelessWidget {
             return _ClosestBarSection(
               controller: controller,
               onBarTap: onBarTap,
+              onOpenCompass: onOpenCompass,
             );
           }
           if (index == 1) {
@@ -129,10 +132,12 @@ class _ClosestBarSection extends StatelessWidget {
   const _ClosestBarSection({
     required this.controller,
     required this.onBarTap,
+    this.onOpenCompass,
   });
 
   final BarsController controller;
   final ValueChanged<NearbyBar> onBarTap;
+  final VoidCallback? onOpenCompass;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +195,7 @@ class _ClosestBarSection extends StatelessWidget {
             radiusMeters: controller.radiusMeters,
             isRefining: controller.isSearchingClosest,
             onTap: () => onBarTap(closest),
+            onOpenCompass: onOpenCompass,
           )
         else if (controller.isSearchingClosest)
           _ClosestSearchingCard(
@@ -262,6 +268,7 @@ class _ClosestBarCard extends StatelessWidget {
     required this.radiusMeters,
     required this.isRefining,
     required this.onTap,
+    this.onOpenCompass,
   });
 
   final NearbyBar nearby;
@@ -269,6 +276,7 @@ class _ClosestBarCard extends StatelessWidget {
   final int radiusMeters;
   final bool isRefining;
   final VoidCallback onTap;
+  final VoidCallback? onOpenCompass;
 
   @override
   Widget build(BuildContext context) {
@@ -403,10 +411,15 @@ class _ClosestBarCard extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 8, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 2,
+                  children: [
+                    Text(
                       isOutsideZone
                           ? 'Au-delà du rayon de ${formatRadius(radiusMeters)}'
                           : 'Distance la plus courte',
@@ -414,26 +427,47 @@ class _ClosestBarCard extends StatelessWidget {
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () async {
-                      final ok = await openDirections(bar.position, bar.name);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Impossible d\'ouvrir l\'itinéraire.'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (onOpenCompass != null)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: onOpenCompass,
+                            icon: const Icon(Icons.explore_outlined, size: 16),
+                            label: const Text('Guider'),
                           ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.directions, size: 16),
-                    label: const Text('Itinéraire'),
-                  ),
-                ],
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () async {
+                            final ok =
+                                await openDirections(bar.position, bar.name);
+                            if (!ok && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Impossible d\'ouvrir l\'itinéraire.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.directions, size: 16),
+                          label: const Text('Itinéraire'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             if (isRefining) const LinearProgressIndicator(minHeight: 2),

@@ -44,6 +44,7 @@ class BarsController extends ChangeNotifier {
 
   LatLng? _userPosition;
   LatLng _searchCenter = AppConfig.defaultCenter;
+  bool _usingUserLocation = false;
   int _radiusMeters = AppConfig.defaultRadiusMeters;
   SortMode _sortMode = SortMode.distance;
   SearchStatus _status = SearchStatus.idle;
@@ -124,10 +125,58 @@ class BarsController extends ChangeNotifier {
   bool get isClosestOutsideZone =>
       _results.isEmpty && _closestOutsideZone != null;
 
+  /// `true` si la boussole utilise la position GPS en direct de l'utilisateur
+  /// (plutôt qu'un point choisi manuellement sur la carte).
+  bool get isCompassUsingLiveLocation =>
+      _usingUserLocation && _userPosition != null;
+
+  /// Position de référence utilisée par la boussole.
+  LatLng get compassOrigin =>
+      isCompassUsingLiveLocation ? _userPosition! : _searchCenter;
+
+  /// Bar le plus proche par rapport à [compassOrigin] (actualisé en direct
+  /// lorsque la position GPS évolue).
+  NearbyBar? get compassTarget {
+    final origin = compassOrigin;
+    if (origin == _searchCenter) return closestBar;
+    if (_results.isEmpty) {
+      final remote = _closestOutsideZone;
+      if (remote == null) return null;
+      return NearbyBar(
+        bar: remote,
+        distanceMeters: distanceInMeters(origin, remote.position),
+        price: highlightPrice(remote, _priceStore.pricesFor(remote.id)),
+      );
+    }
+    var best = _results.first;
+    var bestDistance = distanceInMeters(origin, best.position);
+    for (var i = 1; i < _results.length; i++) {
+      final candidate = _results[i];
+      final distance = distanceInMeters(origin, candidate.position);
+      if (distance < bestDistance) {
+        best = candidate;
+        bestDistance = distance;
+      }
+    }
+    return NearbyBar(
+      bar: best,
+      distanceMeters: bestDistance,
+      price: highlightPrice(best, _priceStore.pricesFor(best.id)),
+    );
+  }
+
   _ComputedBars get _view => _viewCache ??= _computeView();
 
   /// Point d'entrée au démarrage de l'application.
   Future<void> start() => locateAndSearch();
+
+  /// Met à jour la position GPS en direct (sans relancer de recherche réseau)
+  /// pour actualiser en continu la distance et le cap de la boussole.
+  void updateUserPosition(LatLng position) {
+    if (_disposed || _userPosition == position) return;
+    _userPosition = position;
+    _notify();
+  }
 
   /// Localise l'utilisateur puis cherche les bars autour de lui.
   Future<void> locateAndSearch() async {
@@ -142,8 +191,9 @@ class BarsController extends ChangeNotifier {
     switch (result) {
       case LocationFound(:final position):
         _userPosition = position;
+        _usingUserLocation = true;
         _notify();
-        await search(position);
+        await _searchAt(position, fromUserLocation: true);
       case LocationFailed(:final issue):
         _locationIssue = issue;
         _notify();
@@ -153,8 +203,15 @@ class BarsController extends ChangeNotifier {
   /// Cherche les bars autour de [center]. Si aucun bar n'existe dans le rayon
   /// sélectionné, élargit automatiquement la recherche pour trouver le bar le
   /// plus proche quelle que soit sa distance.
-  Future<void> search(LatLng center) async {
+  Future<void> search(LatLng center) =>
+      _searchAt(center, fromUserLocation: false);
+
+  Future<void> _searchAt(
+    LatLng center, {
+    required bool fromUserLocation,
+  }) async {
     final generation = ++_generation;
+    _usingUserLocation = fromUserLocation;
     final cachedNow = _repository.cachedBarsWithin(center, _radiusMeters);
     final hasCoverage = _repository.hasCachedCoverage(center, _radiusMeters);
     // Lors d'une nouvelle tentative sur la même zone après un résultat
@@ -248,7 +305,7 @@ class BarsController extends ChangeNotifier {
       if (forceReloadBars) {
         _repository.invalidateCoverage(_searchCenter, _radiusMeters);
       }
-      await search(_searchCenter);
+      await _searchAt(_searchCenter, fromUserLocation: _usingUserLocation);
       return;
     }
 
@@ -276,7 +333,7 @@ class BarsController extends ChangeNotifier {
   void setRadius(int meters) {
     if (meters == _radiusMeters) return;
     _radiusMeters = meters;
-    unawaited(search(_searchCenter));
+    unawaited(_searchAt(_searchCenter, fromUserLocation: _usingUserLocation));
   }
 
   void setSortMode(SortMode mode) {

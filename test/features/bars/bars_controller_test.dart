@@ -64,6 +64,9 @@ class _StubLocationService implements LocationService {
   Future<LocationResult> currentPosition() async => result;
 
   @override
+  Stream<LatLng> positionStream() => const Stream<LatLng>.empty();
+
+  @override
   Future<bool> openAppSettings() async => true;
 
   @override

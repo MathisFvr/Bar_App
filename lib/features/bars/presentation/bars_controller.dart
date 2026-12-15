@@ -49,6 +49,7 @@ class BarsController extends ChangeNotifier {
   SearchStatus _status = SearchStatus.idle;
   bool _isLocating = false;
   bool _isRefining = false;
+  bool _isRefreshingPrices = false;
   bool _isDegraded = false;
   bool _isSearchingClosest = false;
   bool _isClosestDegraded = false;
@@ -89,7 +90,11 @@ class BarsController extends ChangeNotifier {
   LocationIssue? get locationIssue => _locationIssue;
   String? get errorMessage => _errorMessage;
   String? get closestSearchError => _closestSearchError;
-  bool get isBusy => _isLocating || _status == SearchStatus.loading || _isRefining;
+  bool get isBusy =>
+      _isLocating ||
+      _status == SearchStatus.loading ||
+      _isRefining ||
+      _isRefreshingPrices;
 
   /// Nombre total de bars trouvés dans la zone (avant limitation de
   /// l'affichage).
@@ -150,17 +155,37 @@ class BarsController extends ChangeNotifier {
   /// plus proche quelle que soit sa distance.
   Future<void> search(LatLng center) async {
     final generation = ++_generation;
+    final cachedNow = _repository.cachedBarsWithin(center, _radiusMeters);
+    final hasCoverage = _repository.hasCachedCoverage(center, _radiusMeters);
+    // Lors d'une nouvelle tentative sur la même zone après un résultat
+    // dégradé, on conserve les bars déjà affichés pendant le rechargement.
+    final preservedBars = cachedNow.isNotEmpty
+        ? cachedNow
+        : (_isDegraded &&
+                _results.isNotEmpty &&
+                distanceInMeters(_searchCenter, center) < 50
+            ? _results
+            : const <Bar>[]);
+
     _searchCenter = center;
-    _status = SearchStatus.loading;
     _errorMessage = null;
-    _isRefining = false;
+    _isRefreshingPrices = false;
     _isDegraded = false;
     _isSearchingClosest = false;
     _isClosestDegraded = false;
     _closestSearchRadiusMeters = null;
     _closestSearchError = null;
     _closestOutsideZone = null;
-    _setResults(const []);
+
+    if (preservedBars.isNotEmpty) {
+      _setResults(preservedBars);
+      _status = SearchStatus.loaded;
+      _isRefining = !hasCoverage;
+    } else {
+      _status = SearchStatus.loading;
+      _isRefining = false;
+      _setResults(const []);
+    }
     _notify();
 
     try {
@@ -203,11 +228,49 @@ class BarsController extends ChangeNotifier {
     await _searchClosestOutsideZone(_searchCenter, _generation);
   }
 
-  /// Relance la recherche courante en ignorant le cache.
-  Future<void> refresh() {
-    _repository.clearCache();
+  /// Actualise l'affichage en réutilisant les bars déjà mis en cache afin de
+  /// ne pas relancer la recherche réseau sur toute la zone.
+  ///
+  /// Relance la recherche de bars uniquement si l'état précédent était en
+  /// erreur, dégradé, non couvert par le cache, ou si [forceReloadBars] vaut
+  /// `true`. Dans tous les cas, actualise les prix partagés.
+  Future<void> refresh({bool forceReloadBars = false}) async {
     _priceStore.clearSyncCache();
-    return search(_searchCenter);
+
+    final needsBarReload = forceReloadBars ||
+        _status == SearchStatus.error ||
+        _status == SearchStatus.idle ||
+        _isDegraded ||
+        _isClosestDegraded ||
+        !_repository.hasCachedCoverage(_searchCenter, _radiusMeters);
+
+    if (needsBarReload) {
+      if (forceReloadBars) {
+        _repository.invalidateCoverage(_searchCenter, _radiusMeters);
+      }
+      await search(_searchCenter);
+      return;
+    }
+
+    final generation = _generation;
+    final idsToSync = <String>{
+      for (final item in bars) item.bar.id,
+      if (_closestOutsideZone != null) _closestOutsideZone!.id,
+    };
+    _isRefreshingPrices = true;
+    _notify();
+    try {
+      if (idsToSync.isNotEmpty) {
+        await _priceStore.syncBars(idsToSync, force: true);
+      } else {
+        await _priceStore.syncPending();
+      }
+    } finally {
+      if (!_disposed && generation == _generation) {
+        _isRefreshingPrices = false;
+        _notify();
+      }
+    }
   }
 
   void setRadius(int meters) {

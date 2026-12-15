@@ -26,6 +26,16 @@ class OsmPrice {
   final String label;
   final String value;
 
+  Map<String, Object> toJson() => {'label': label, 'value': value};
+
+  static OsmPrice? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final label = json['label'];
+    final value = json['value'];
+    if (label is! String || value is! String) return null;
+    return OsmPrice(label: label, value: value);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is OsmPrice && other.label == label && other.value == value;
@@ -66,6 +76,76 @@ class Bar {
   /// Lien vers la fiche OpenStreetMap (pour consulter ou compléter les
   /// informations, y compris les prix).
   Uri get osmUrl => Uri.parse('https://www.openstreetmap.org/$id');
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'category': category.osmValue,
+        'lat': position.latitude,
+        'lon': position.longitude,
+        if (address != null) 'address': address,
+        if (openingHours != null) 'openingHours': openingHours,
+        if (happyHours != null) 'happyHours': happyHours,
+        if (phone != null) 'phone': phone,
+        if (website != null) 'website': website,
+        if (menuUrl != null) 'menuUrl': menuUrl,
+        if (osmPrices.isNotEmpty)
+          'osmPrices': [for (final price in osmPrices) price.toJson()],
+      };
+
+  static Bar? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    final name = json['name'];
+    final category = BarCategory.fromOsm(json['category']?.toString());
+    final lat = json['lat'];
+    final lon = json['lon'];
+    if (id is! String ||
+        id.isEmpty ||
+        name is! String ||
+        name.isEmpty ||
+        category == null ||
+        lat is! num ||
+        lon is! num) {
+      return null;
+    }
+    final latitude = lat.toDouble();
+    final longitude = lon.toDouble();
+    if (latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      return null;
+    }
+
+    String? optString(String key) {
+      final value = json[key];
+      return value is String && value.isNotEmpty ? value : null;
+    }
+
+    final rawPrices = json['osmPrices'];
+    final prices = <OsmPrice>[];
+    if (rawPrices is List) {
+      for (final item in rawPrices) {
+        final parsed = OsmPrice.fromJson(item);
+        if (parsed != null) prices.add(parsed);
+      }
+    }
+
+    return Bar(
+      id: id,
+      name: name,
+      category: category,
+      position: LatLng(latitude, longitude),
+      address: optString('address'),
+      openingHours: optString('openingHours'),
+      happyHours: optString('happyHours'),
+      phone: optString('phone'),
+      website: optString('website'),
+      menuUrl: optString('menuUrl'),
+      osmPrices: prices,
+    );
+  }
 
   /// Combine deux descriptions du même bar : les valeurs de `this` sont
   /// prioritaires, les champs manquants sont complétés par [other].

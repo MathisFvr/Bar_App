@@ -46,13 +46,15 @@ class AppDependencies {
           )
         : null;
     final priceStore = UserPriceStore(storage, remote: remotePrices);
-    await priceStore.load();
+    final barRepository = BarRepository(
+      primary: OverpassBarSource(client: client),
+      quick: NominatimBarSource(client: client),
+      storage: storage,
+    );
+    await Future.wait([priceStore.load(), barRepository.loadCache()]);
 
     return AppDependencies(
-      barRepository: BarRepository(
-        primary: OverpassBarSource(client: client),
-        quick: NominatimBarSource(client: client),
-      ),
+      barRepository: barRepository,
       locationService: const GeolocatorLocationService(),
       priceStore: priceStore,
     );

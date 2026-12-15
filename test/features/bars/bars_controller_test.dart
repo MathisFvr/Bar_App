@@ -74,12 +74,16 @@ class _StubBarSource implements BarDataSource {
   _StubBarSource(this.bars);
 
   List<Bar> bars;
+  int calls = 0;
 
   @override
   String get name => 'Stub';
 
   @override
-  Future<List<Bar>> fetchNearby(LatLng center, int radiusMeters) async => bars;
+  Future<List<Bar>> fetchNearby(LatLng center, int radiusMeters) async {
+    calls++;
+    return bars;
+  }
 }
 
 class _RadiusBarSource implements BarDataSource {
@@ -264,7 +268,8 @@ void main() {
     expect(controller.isClosestOutsideZone, isTrue);
   });
 
-  test('syncs shared community prices automatically for discovered bars', () async {
+  test('syncs shared community prices automatically and refreshes prices without re-fetching cached bars', () async {
+    final barSource = _StubBarSource(sampleBars);
     final remote = _StubRemotePrices({
       'node/close': [
         UserPrice(
@@ -283,7 +288,7 @@ void main() {
     await priceStore.load();
 
     final controller = BarsController(
-      repository: BarRepository(primary: _StubBarSource(sampleBars)),
+      repository: BarRepository(primary: barSource),
       locationService: _StubLocationService(const LocationFound(dublin)),
       priceStore: priceStore,
     );
@@ -293,6 +298,7 @@ void main() {
     // Allow microtasks from unawaited syncBars to settle.
     await Future<void>.delayed(Duration.zero);
 
+    expect(barSource.calls, 1);
     expect(remote.fetchCalls, 1);
     expect(controller.closestBar?.price?.amount, 4.5);
     expect(controller.closestBar?.price?.display, 'Pinte (HH) 4,50 €');
@@ -303,9 +309,40 @@ void main() {
       ['node/close', 'node/far', 'node/mid'],
     );
 
+    // Refresh reuses cached bars (0 extra Overpass calls) and refreshes prices.
     await controller.refresh();
     await Future<void>.delayed(Duration.zero);
+    expect(barSource.calls, 1);
     expect(remote.fetchCalls, 2);
+    expect(controller.bars, hasLength(3));
+  });
+
+  test('refresh retries bar search when previous result was degraded', () async {
+    var failPrimary = true;
+    final primary = _RadiusBarSource((_, _) async {
+      if (failPrimary) throw const BarSourceException('502');
+      return sampleBars;
+    });
+    final quick = _StubBarSource([sampleBars[1]]);
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    final controller = BarsController(
+      repository: BarRepository(primary: primary, quick: quick),
+      locationService: _StubLocationService(const LocationFound(dublin)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.start();
+    expect(controller.isDegraded, isTrue);
+    expect(controller.bars, hasLength(1));
+
+    // When primary recovers, refresh reloads full list.
+    failPrimary = false;
+    await controller.refresh();
+    expect(controller.isDegraded, isFalse);
+    expect(controller.bars, hasLength(3));
   });
 
   test('exposes location issue when GPS permission is denied', () async {

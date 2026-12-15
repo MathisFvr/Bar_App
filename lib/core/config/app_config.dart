@@ -63,8 +63,8 @@ abstract final class AppConfig {
   /// Position utilisée tant que la localisation n'est pas disponible.
   static const LatLng defaultCenter = LatLng(48.8566, 2.3522); // Paris
 
-  /// Durée de conservation en mémoire des résultats d'une recherche.
-  static const Duration searchCacheTtl = Duration(minutes: 10);
+  /// Durée de conservation du cache des bars (mémoire + stockage local).
+  static const Duration searchCacheTtl = Duration(hours: 24);
 
   /// Durée de conservation en mémoire des prix partagés synchronisés par bar.
   static const Duration sharedPricesCacheTtl = Duration(minutes: 5);

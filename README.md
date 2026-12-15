@@ -1,11 +1,11 @@
 # Bar App
 
-Application mobile Android (Flutter) permettant de trouver les bars, pubs et biergartens les plus proches en **France** et en **Irlande**, avec affichage des prix lorsqu'ils sont disponibles.
+Application mobile Android (Flutter) permettant de trouver les bars, pubs et biergartens les plus proches en **France**, en **Irlande** et en **République tchèque**, avec affichage des prix lorsqu'ils sont disponibles.
 
 ## Fonctionnalités
 
 - **Localisation automatique + recherche libre sur carte** : trouve les bars autour de votre position GPS ou dans n'importe quelle zone déplacée sur la carte.
-- **Couverture France et Irlande** : filtre OpenStreetMap sur `FR` et `IE` (bars, pubs, biergartens).
+- **Couverture France, Irlande et République tchèque** : filtre OpenStreetMap sur `FR`, `IE` et `CZ` (bars, pubs, biergartens).
 - **Double vue simple** :
   - **Liste** structurée en deux espaces : **Le bar le plus proche** (recherché automatiquement quelle que soit la distance, même s'il est hors du rayon choisi) puis **les autres bars dans la zone**, triables par **Distance** ou par **Prix**, avec choix du rayon (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`).
   - **Carte interactive** (OpenStreetMap) avec mise en avant du bar le plus proche, marqueurs de prix et bouton *« Chercher dans cette zone »*.

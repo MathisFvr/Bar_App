@@ -165,8 +165,10 @@ class AppLocalizations {
 
   // --- Navigation & général ---
 
-  String get supportedCountries =>
-      _t('France et Irlande', 'France and Ireland');
+  String get supportedCountries => _t(
+        'France, Irlande et République tchèque',
+        'France, Ireland and the Czech Republic',
+      );
 
   String get homeTitle => _t('Bars à proximité', 'Nearby bars');
   String get settingsTitle => _t('Paramètres', 'Settings');

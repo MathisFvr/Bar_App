@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:bar_app/core/config/app_config.dart';
 import 'package:bar_app/features/bars/data/bar_data_source.dart';
 import 'package:bar_app/features/bars/data/nominatim_bar_source.dart';
 import 'package:bar_app/features/bars/data/osm_tag_parser.dart';
@@ -71,6 +72,16 @@ void main() {
   });
 
   group('OverpassBarSource', () {
+    test('default config covers France, Ireland and the Czech Republic', () {
+      expect(AppConfig.supportedCountryCodes, ['FR', 'IE', 'CZ']);
+      final query = OverpassBarSource.buildQuery(
+        const LatLng(50.0755, 14.4378),
+        1000,
+        AppConfig.supportedCountryCodes,
+      );
+      expect(query, contains('area["ISO3166-1"~"^(FR|IE|CZ)\$"]["admin_level"="2"]'));
+    });
+
     test('buildQuery restricts results to France and Ireland', () {
       final query = OverpassBarSource.buildQuery(
         const LatLng(53.3498, -6.2603),

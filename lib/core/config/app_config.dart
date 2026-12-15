@@ -18,10 +18,11 @@ abstract final class AppConfig {
 
   /// Pays couverts (codes ISO 3166-1 alpha-2). Ajouter un code ici suffit
   /// pour étendre l'application à un nouveau pays.
-  static const List<String> supportedCountryCodes = ['FR', 'IE'];
+  static const List<String> supportedCountryCodes = ['FR', 'IE', 'CZ'];
 
   /// Libellé lisible des pays couverts, affiché à l'utilisateur.
-  static const String supportedCountriesLabel = 'France et Irlande';
+  static const String supportedCountriesLabel =
+      'France, Irlande et République tchèque';
 
   /// Serveurs Overpass interrogés dans l'ordre (repli automatique si l'un
   /// d'eux est saturé ou indisponible).

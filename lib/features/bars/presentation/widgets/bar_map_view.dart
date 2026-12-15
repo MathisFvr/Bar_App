@@ -137,12 +137,30 @@ class _BarMapViewState extends State<BarMapView> {
     final controller = widget.controller;
     final searchCenter = controller.searchCenter;
     final userPosition = controller.userPosition;
+    final hasSearchQuery = controller.hasSearchQuery;
     final closest = controller.closestBar;
-    final isClosestOutsideZone = controller.isClosestOutsideZone;
+    final isClosestOutsideZone =
+        !hasSearchQuery && controller.isClosestOutsideZone;
+
+    final NearbyBar? highlightedClosest;
+    final List<NearbyBar> visibleOtherBars;
+    if (hasSearchQuery) {
+      final filtered = controller.filteredBars;
+      final closestMatches = closest != null &&
+          filtered.any((item) => item.bar.id == closest.bar.id);
+      highlightedClosest = closestMatches ? closest : null;
+      visibleOtherBars = closestMatches
+          ? filtered.where((item) => item.bar.id != closest.bar.id).toList()
+          : [...filtered];
+    } else {
+      highlightedClosest = closest;
+      visibleOtherBars = [...controller.otherBars];
+    }
 
     // On place les bars avec prix au-dessus des autres, et le bar le plus
     // proche tout en haut pour qu'il reste toujours visible.
-    final orderedOtherBars = [...controller.otherBars]..sort((a, b) {
+    final orderedOtherBars = visibleOtherBars
+      ..sort((a, b) {
         final hasA = a.price != null ? 1 : 0;
         final hasB = b.price != null ? 1 : 0;
         return hasA.compareTo(hasB);
@@ -203,7 +221,8 @@ class _BarMapViewState extends State<BarMapView> {
                   ),
                 for (final nearby in orderedOtherBars)
                   _barMarker(theme, nearby, isClosest: false),
-                if (closest != null) _barMarker(theme, closest, isClosest: true),
+                if (highlightedClosest != null)
+                  _barMarker(theme, highlightedClosest, isClosest: true),
               ],
             ),
             SimpleAttributionLayer.singleLink(
@@ -224,6 +243,40 @@ class _BarMapViewState extends State<BarMapView> {
                 onPressed: controller.isBusy ? null : _searchCurrentArea,
                 icon: const Icon(Icons.search, size: 18),
                 label: const Text('Chercher dans cette zone'),
+              ),
+            ),
+          )
+        else if (hasSearchQuery && controller.filteredBars.isEmpty)
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 12,
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.search_off_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Aucun bar pour « ${controller.searchQuery.trim()} »',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Effacer la recherche',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: controller.clearSearchQuery,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

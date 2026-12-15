@@ -348,6 +348,75 @@ void main() {
     expect(controller.bars, hasLength(3));
   });
 
+  test('filters discovered bars locally by name, address and category with accent folding', () async {
+    final barsWithDetails = [
+      const Bar(
+        id: 'node/cafe',
+        name: 'Le Café de l’Étoile',
+        category: BarCategory.bar,
+        position: LatLng(53.3499, -6.2603),
+        address: '12 Rue de Rivoli, Paris',
+        osmPrices: [OsmPrice(label: 'Pinte', value: '6.50 EUR')],
+      ),
+      const Bar(
+        id: 'node/pub',
+        name: 'O’Sullivan Pub',
+        category: BarCategory.pub,
+        position: LatLng(53.3510, -6.2603),
+        address: '45 Boulevard Haussmann',
+        osmPrices: [OsmPrice(label: 'Pinte', value: '5.00 EUR')],
+      ),
+      const Bar(
+        id: 'node/garden',
+        name: 'Jardin des Bières',
+        category: BarCategory.biergarten,
+        position: LatLng(53.3530, -6.2603),
+        address: '8 Rue de Rivoli',
+      ),
+    ];
+    final source = _StubBarSource(barsWithDetails);
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    final controller = BarsController(
+      repository: BarRepository(primary: source),
+      locationService: _StubLocationService(const LocationFound(dublin)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.start();
+    expect(source.calls, 1);
+    expect(controller.hasSearchQuery, isFalse);
+    expect(controller.filteredBars, hasLength(3));
+
+    // Accent-insensitive name search.
+    controller.setSearchQuery('cafe etoile');
+    expect(controller.hasSearchQuery, isTrue);
+    expect(controller.filteredTotalCount, 1);
+    expect(controller.filteredBars.map((b) => b.bar.id), ['node/cafe']);
+    // Closest bar remains unchanged.
+    expect(controller.closestBar?.bar.id, 'node/cafe');
+
+    // Address search matches multiple bars and respects price sort.
+    controller.setSearchQuery('rivoli');
+    expect(controller.filteredBars.map((b) => b.bar.id), [
+      'node/cafe',
+      'node/garden',
+    ]);
+
+    // Category + name token search.
+    controller.setSearchQuery('pub sullivan');
+    expect(controller.filteredBars.map((b) => b.bar.id), ['node/pub']);
+    expect(controller.closestBar?.bar.id, 'node/cafe');
+
+    // Clearing restores full list with 0 extra network calls.
+    controller.clearSearchQuery();
+    expect(controller.hasSearchQuery, isFalse);
+    expect(controller.filteredBars, hasLength(3));
+    expect(source.calls, 1);
+  });
+
   test('exposes location issue when GPS permission is denied', () async {
     final priceStore = UserPriceStore(InMemoryStorage());
     final controller = BarsController(

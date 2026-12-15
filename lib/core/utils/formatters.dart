@@ -38,3 +38,30 @@ double? extractFirstNumber(String text) {
   if (match == null) return null;
   return double.tryParse(match.group(1)!.replaceAll(',', '.'));
 }
+
+/// Normalise un texte pour une recherche insensible à la casse et aux accents
+/// (« L’Étoile Café » → « l'etoile cafe »).
+String normalizeSearchText(String input) {
+  final lower = input.toLowerCase().trim();
+  if (lower.isEmpty) return '';
+  final buffer = StringBuffer();
+  for (final codeUnit in lower.codeUnits) {
+    buffer.write(_foldSearchChar(codeUnit));
+  }
+  return buffer.toString();
+}
+
+String _foldSearchChar(int codeUnit) => switch (codeUnit) {
+      0x00E0 || 0x00E1 || 0x00E2 || 0x00E3 || 0x00E4 || 0x00E5 => 'a',
+      0x00E6 => 'ae',
+      0x00E7 => 'c',
+      0x00E8 || 0x00E9 || 0x00EA || 0x00EB => 'e',
+      0x00EC || 0x00ED || 0x00EE || 0x00EF => 'i',
+      0x00F1 => 'n',
+      0x00F2 || 0x00F3 || 0x00F4 || 0x00F5 || 0x00F6 => 'o',
+      0x0153 => 'oe',
+      0x00F9 || 0x00FA || 0x00FB || 0x00FC => 'u',
+      0x00FD || 0x00FF => 'y',
+      0x2018 || 0x2019 => "'",
+      _ => String.fromCharCode(codeUnit),
+    };

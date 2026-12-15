@@ -3,6 +3,7 @@ import 'package:bar_app/app_dependencies.dart';
 import 'package:bar_app/features/bars/data/bar_data_source.dart';
 import 'package:bar_app/features/bars/data/bar_repository.dart';
 import 'package:bar_app/features/bars/domain/bar.dart';
+import 'package:bar_app/features/bars/presentation/home_screen.dart';
 import 'package:bar_app/features/location/location_service.dart';
 import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
@@ -161,7 +162,13 @@ void main() {
     await tester.tap(find.text('Noter un prix'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '5,50');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '5,50',
+    );
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
 
@@ -335,7 +342,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tarif Happy hour'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '4,50');
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        '4,50',
+      );
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
 
@@ -346,4 +359,73 @@ void main() {
       expect(find.byIcon(Icons.delete_outline), findsOneWidget);
     },
   );
+
+  testWidgets('filters bars in the current area from the search bar', (
+    tester,
+  ) async {
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    final dependencies = AppDependencies(
+      barRepository: BarRepository(
+        primary: _FakeBarSource(const [
+          Bar(
+            id: 'node/1',
+            name: 'Le Café de l’Étoile',
+            category: BarCategory.bar,
+            position: LatLng(48.8568, 2.3524),
+            address: '10 Rue de Rivoli, Paris',
+          ),
+          Bar(
+            id: 'node/2',
+            name: 'The Irish Rover',
+            category: BarCategory.pub,
+            position: LatLng(48.8590, 2.3522),
+          ),
+        ]),
+      ),
+      locationService: _FakeLocationService(const LocationFound(paris)),
+      priceStore: priceStore,
+      tileProvider: _TestTileProvider(),
+    );
+
+    await tester.pumpWidget(BarApp(dependencies: dependencies));
+    await tester.pumpAndSettle();
+
+    final searchField = find.byKey(HomeScreen.searchFieldKey);
+    expect(searchField, findsOneWidget);
+
+    // Search with accent-insensitive query matching only the first bar.
+    await tester.enterText(searchField, 'cafe');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Résultats dans le secteur'), findsOneWidget);
+    expect(find.text('1 résultat · 1 km'), findsOneWidget);
+    expect(find.text('Le Café de l’Étoile'), findsOneWidget);
+    expect(find.text('The Irish Rover'), findsNothing);
+
+    // Search with no match shows empty card and allows clearing.
+    await tester.enterText(searchField, 'introuvable');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Aucun bar trouvé pour « introuvable » dans un rayon de 1 km.'),
+      findsOneWidget,
+    );
+
+    // Map tab also reflects the empty search filter cleanly.
+    await tester.tap(find.text('Carte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun bar pour « introuvable »'), findsOneWidget);
+
+    // Switch back to Liste and clear search via the button.
+    await tester.tap(find.text('Liste'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Effacer la recherche'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Le bar le plus proche'), findsOneWidget);
+    expect(find.text('Le Café de l’Étoile'), findsOneWidget);
+    expect(find.text('The Irish Rover'), findsOneWidget);
+  });
 }

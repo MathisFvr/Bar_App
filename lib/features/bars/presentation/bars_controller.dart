@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/geo.dart';
 import '../../location/location_service.dart';
 import '../../prices/data/user_price_store.dart';
@@ -47,6 +48,7 @@ class BarsController extends ChangeNotifier {
   bool _usingUserLocation = false;
   int _radiusMeters = AppConfig.defaultRadiusMeters;
   SortMode _sortMode = SortMode.distance;
+  String _searchQuery = '';
   SearchStatus _status = SearchStatus.idle;
   bool _isLocating = false;
   bool _isRefining = false;
@@ -68,6 +70,8 @@ class BarsController extends ChangeNotifier {
   LatLng get searchCenter => _searchCenter;
   int get radiusMeters => _radiusMeters;
   SortMode get sortMode => _sortMode;
+  String get searchQuery => _searchQuery;
+  bool get hasSearchQuery => _searchQuery.trim().isNotEmpty;
   SearchStatus get status => _status;
   bool get isLocating => _isLocating;
 
@@ -120,6 +124,14 @@ class BarsController extends ChangeNotifier {
 
   /// Les autres bars dans la zone (hors [closestBar]), triés selon [sortMode].
   List<NearbyBar> get otherBars => _view.otherBars;
+
+  /// Bars correspondant à [searchQuery] (ou [bars] si aucun filtre n'est actif),
+  /// triés selon [sortMode] et limités à [AppConfig.maxDisplayedBars].
+  List<NearbyBar> get filteredBars => _view.filteredBars;
+
+  /// Nombre total de bars du secteur correspondant à [searchQuery] avant
+  /// limitation de l'affichage.
+  int get filteredTotalCount => _view.filteredTotalCount;
 
   /// `true` si [closestBar] a été trouvé en dehors du rayon sélectionné.
   bool get isClosestOutsideZone =>
@@ -343,6 +355,20 @@ class BarsController extends ChangeNotifier {
     _notify();
   }
 
+  /// Filtre localement les bars trouvés dans le secteur selon [query]
+  /// (nom, adresse ou catégorie, sans requête réseau).
+  void setSearchQuery(String query) {
+    if (query == _searchQuery) return;
+    _searchQuery = query;
+    _viewCache = null;
+    _notify();
+    if (hasSearchQuery && filteredBars.isNotEmpty) {
+      unawaited(_priceStore.syncBars(filteredBars.map((item) => item.bar.id)));
+    }
+  }
+
+  void clearSearchQuery() => setSearchQuery('');
+
   Future<void> _searchClosestOutsideZone(LatLng center, int generation) async {
     _isSearchingClosest = true;
     _isClosestDegraded = false;
@@ -406,6 +432,8 @@ class BarsController extends ChangeNotifier {
         bars: const [],
         closestBar: closest,
         otherBars: const [],
+        filteredBars: const [],
+        filteredTotalCount: 0,
       );
     }
 
@@ -419,11 +447,40 @@ class BarsController extends ChangeNotifier {
     ]..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
 
     final closest = nearby.first;
-    final limited = nearby.length > AppConfig.maxDisplayedBars
-        ? nearby.sublist(0, AppConfig.maxDisplayedBars)
-        : nearby;
+    final sorted = _limitAndSort(nearby);
+    final others = List<NearbyBar>.unmodifiable(
+      sorted.where((item) => item.bar.id != closest.bar.id),
+    );
 
-    final List<NearbyBar> sorted;
+    final tokens = _searchTokens(_searchQuery);
+    final List<NearbyBar> filtered;
+    final int filteredTotal;
+    if (tokens.isEmpty) {
+      filtered = sorted;
+      filteredTotal = nearby.length;
+    } else {
+      final matching = [
+        for (final item in nearby)
+          if (_matchesTokens(item.bar, tokens)) item,
+      ];
+      filteredTotal = matching.length;
+      filtered = _limitAndSort(matching);
+    }
+
+    return _ComputedBars(
+      bars: sorted,
+      closestBar: closest,
+      otherBars: others,
+      filteredBars: filtered,
+      filteredTotalCount: filteredTotal,
+    );
+  }
+
+  List<NearbyBar> _limitAndSort(List<NearbyBar> byDistance) {
+    final limited = byDistance.length > AppConfig.maxDisplayedBars
+        ? byDistance.sublist(0, AppConfig.maxDisplayedBars)
+        : byDistance;
+
     if (_sortMode == SortMode.price) {
       // Tri stable : à prix égal (ou sans prix), l'ordre de distance est
       // conservé. Les bars sans prix connu sont placés à la fin.
@@ -436,15 +493,28 @@ class BarsController extends ChangeNotifier {
           if (pa == null && pb != null) return 1;
           return a.key.compareTo(b.key);
         });
-      sorted = List.unmodifiable(indexed.map((entry) => entry.value));
-    } else {
-      sorted = List.unmodifiable(limited);
+      return List.unmodifiable(indexed.map((entry) => entry.value));
     }
+    return List.unmodifiable(limited);
+  }
 
-    final others = List<NearbyBar>.unmodifiable(
-      sorted.where((item) => item.bar.id != closest.bar.id),
+  static List<String> _searchTokens(String query) {
+    final normalized = normalizeSearchText(query);
+    if (normalized.isEmpty) return const [];
+    return normalized
+        .split(RegExp(r'\s+'))
+        .where((token) => token.isNotEmpty)
+        .toList();
+  }
+
+  static bool _matchesTokens(Bar bar, List<String> tokens) {
+    final haystack = normalizeSearchText(
+      '${bar.name} ${bar.address ?? ''} ${bar.category.label}',
     );
-    return _ComputedBars(bars: sorted, closestBar: closest, otherBars: others);
+    for (final token in tokens) {
+      if (!haystack.contains(token)) return false;
+    }
+    return true;
   }
 
   void _notify() {
@@ -464,9 +534,13 @@ class _ComputedBars {
     required this.bars,
     required this.closestBar,
     required this.otherBars,
+    required this.filteredBars,
+    required this.filteredTotalCount,
   });
 
   final List<NearbyBar> bars;
   final NearbyBar? closestBar;
   final List<NearbyBar> otherBars;
+  final List<NearbyBar> filteredBars;
+  final int filteredTotalCount;
 }

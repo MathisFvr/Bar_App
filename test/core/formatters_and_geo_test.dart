@@ -46,6 +46,12 @@ void main() {
       expect(extractFirstNumber('approx 7€'), 7.0);
       expect(extractFirstNumber('free'), isNull);
     });
+
+    test('normalizeSearchText folds case, accents, ligatures and apostrophes', () {
+      expect(normalizeSearchText('  L’Étoile Café  '), "l'etoile cafe");
+      expect(normalizeSearchText('Au Cœur de Bière'), 'au coeur de biere');
+      expect(normalizeSearchText('   '), '');
+    });
   });
 
   group('geo', () {

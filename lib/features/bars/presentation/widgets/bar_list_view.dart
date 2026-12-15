@@ -81,6 +81,38 @@ class BarListView extends StatelessWidget {
       );
     }
 
+    if (controller.hasSearchQuery) {
+      final filtered = controller.filteredBars;
+      final itemCount = 1 + (filtered.isEmpty ? 1 : filtered.length);
+      return RefreshIndicator(
+        onRefresh: controller.refresh,
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _SearchResultsHeader(controller: controller),
+              );
+            }
+            if (filtered.isEmpty) {
+              return _NoSearchResultsCard(controller: controller);
+            }
+            final nearby = filtered[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: _BarTile(
+                nearby: nearby,
+                onTap: () => onBarTap(nearby),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     final otherBars = controller.otherBars;
     final hasOtherBars = otherBars.isNotEmpty;
     // 0: section "Le bar le plus proche"
@@ -516,6 +548,140 @@ class _ClosestSearchingCard extends StatelessWidget {
                 'Recherche du bar le plus proche$scope…',
                 style: theme.textTheme.bodySmall,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchResultsHeader extends StatelessWidget {
+  const _SearchResultsHeader({required this.controller});
+
+  final BarsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final displayed = controller.filteredBars.length;
+    final total = controller.filteredTotalCount;
+    final radiusLabel = formatRadius(controller.radiusMeters);
+
+    final String subtitle;
+    if (displayed == 0) {
+      subtitle = 'Aucun résultat · $radiusLabel';
+    } else if (total > displayed) {
+      subtitle = '$displayed affichés sur $total résultats · $radiusLabel';
+    } else {
+      final count = displayed == 1 ? '1 résultat' : '$displayed résultats';
+      subtitle = '$count · $radiusLabel';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Résultats dans le secteur',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (displayed > 1)
+            SegmentedButton<SortMode>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              segments: const [
+                ButtonSegment<SortMode>(
+                  value: SortMode.distance,
+                  label: Text('Distance'),
+                ),
+                ButtonSegment<SortMode>(
+                  value: SortMode.price,
+                  label: Text('Prix'),
+                ),
+              ],
+              selected: {controller.sortMode},
+              onSelectionChanged: (selection) =>
+                  controller.setSortMode(selection.first),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoSearchResultsCard extends StatelessWidget {
+  const _NoSearchResultsCard({required this.controller});
+
+  final BarsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final query = controller.searchQuery.trim();
+    final radiusLabel = formatRadius(controller.radiusMeters);
+    int? nextRadius;
+    for (final radius in AppConfig.radiusOptionsMeters) {
+      if (radius > controller.radiusMeters) {
+        nextRadius = radius;
+        break;
+      }
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.search_off_rounded,
+              size: 36,
+              color: theme.colorScheme.outline,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Aucun bar trouvé pour « $query » dans un rayon de $radiusLabel.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: controller.clearSearchQuery,
+                  icon: const Icon(Icons.close),
+                  label: const Text('Effacer la recherche'),
+                ),
+                if (nextRadius != null)
+                  OutlinedButton.icon(
+                    onPressed: () => controller.setRadius(nextRadius!),
+                    icon: const Icon(Icons.radar),
+                    label: Text('Élargir à ${formatRadius(nextRadius)}'),
+                  ),
+              ],
             ),
           ],
         ),

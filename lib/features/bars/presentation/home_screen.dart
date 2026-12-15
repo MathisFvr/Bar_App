@@ -17,6 +17,8 @@ import 'widgets/bar_map_view.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.dependencies});
 
+  static const Key searchFieldKey = Key('bar_search_field');
+
   final AppDependencies dependencies;
 
   @override
@@ -45,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openDetails(NearbyBar nearby) {
+    FocusManager.instance.primaryFocus?.unfocus();
     showBarDetails(
       context,
       nearby: nearby,
@@ -52,9 +55,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showMap() => setState(() => _tabIndex = 1);
+  void _selectTab(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tabIndex = index);
+  }
 
-  void _showCompass() => setState(() => _tabIndex = 2);
+  void _showMap() => _selectTab(1);
+
+  void _showCompass() => _selectTab(2);
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +97,9 @@ class _HomeScreenState extends State<HomeScreen> {
           body: Column(
             children: [
               if (_tabIndex != 2) _RadiusSelector(controller: _controller),
+              if (_tabIndex != 2 &&
+                  (_controller.totalFound > 0 || _controller.hasSearchQuery))
+                _BarSearchField(controller: _controller),
               _StatusBanner(
                 controller: _controller,
                 locationService: widget.dependencies.locationService,
@@ -124,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tabIndex,
-            onDestinationSelected: (index) => setState(() => _tabIndex = index),
+            onDestinationSelected: _selectTab,
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.list_alt_outlined),
@@ -244,6 +255,106 @@ class _RadiusSelector extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BarSearchField extends StatefulWidget {
+  const _BarSearchField({required this.controller});
+
+  final BarsController controller;
+
+  @override
+  State<_BarSearchField> createState() => _BarSearchFieldState();
+}
+
+class _BarSearchFieldState extends State<_BarSearchField> {
+  late final TextEditingController _textController;
+
+  @override
+  void initState() {
+    super.initState();
+    _textController =
+        TextEditingController(text: widget.controller.searchQuery);
+    widget.controller.addListener(_syncFromController);
+  }
+
+  @override
+  void didUpdateWidget(covariant _BarSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncFromController);
+      widget.controller.addListener(_syncFromController);
+      _syncFromController();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncFromController);
+    _textController.dispose();
+    super.dispose();
+  }
+
+  void _syncFromController() {
+    final query = widget.controller.searchQuery;
+    if (_textController.text != query) {
+      _textController.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasText = widget.controller.searchQuery.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: TextField(
+        key: HomeScreen.searchFieldKey,
+        controller: _textController,
+        textInputAction: TextInputAction.search,
+        onChanged: widget.controller.setSearchQuery,
+        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+        decoration: InputDecoration(
+          hintText: 'Rechercher un bar dans le secteur…',
+          isDense: true,
+          filled: true,
+          fillColor: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.55,
+          ),
+          prefixIcon: const Icon(Icons.search, size: 20),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+          suffixIcon: hasText
+              ? IconButton(
+                  tooltip: 'Effacer la recherche',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () {
+                    widget.controller.clearSearchQuery();
+                    FocusScope.of(context).unfocus();
+                  },
+                )
+              : null,
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(24),
+            borderSide: BorderSide.none,
+          ),
+        ),
       ),
     );
   }

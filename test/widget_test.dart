@@ -4,11 +4,61 @@ import 'package:bar_app/features/bars/data/bar_data_source.dart';
 import 'package:bar_app/features/bars/data/bar_repository.dart';
 import 'package:bar_app/features/bars/domain/bar.dart';
 import 'package:bar_app/features/location/location_service.dart';
+import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
+import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _FakeRemotePrices implements RemotePriceRepository {
+  _FakeRemotePrices(this.byBar);
+
+  final Map<String, List<UserPrice>> byBar;
+  int nextId = 1;
+
+  @override
+  String? get currentUserId => 'uid-me';
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<Map<String, List<UserPrice>>> fetchForBars(
+    Iterable<String> barIds,
+  ) async =>
+      {for (final id in barIds) id: List<UserPrice>.from(byBar[id] ?? const [])};
+
+  @override
+  Future<UserPrice> addPrice({
+    required String barId,
+    required DrinkType drink,
+    required double amount,
+    required bool isHappyHour,
+    required DateTime recordedAt,
+  }) async {
+    final created = UserPrice(
+      id: 'shared-${nextId++}',
+      barId: barId,
+      drink: drink,
+      amount: amount,
+      recordedAt: recordedAt,
+      isHappyHour: isHappyHour,
+      authorId: currentUserId,
+      isShared: true,
+    );
+    byBar.putIfAbsent(barId, () => []).insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<void> deletePrice(String priceId) async {
+    for (final list in byBar.values) {
+      list.removeWhere((p) => p.id == priceId);
+    }
+  }
+}
 
 class _TestTileProvider extends TileProvider {
   @override
@@ -229,4 +279,68 @@ void main() {
     expect(find.text('Le Comptoir'), findsOneWidget);
     expect(find.text('Aucun autre bar dans un rayon de 1 km.'), findsOneWidget);
   });
+
+  testWidgets(
+    'displays community prices, hides delete on others, and shares happy hour price',
+    (tester) async {
+      final remote = _FakeRemotePrices({
+        'node/1': [
+          UserPrice(
+            id: 'community-1',
+            barId: 'node/1',
+            drink: DrinkType.pint,
+            amount: 6.0,
+            recordedAt: DateTime(2026, 12, 15, 17, 0),
+            authorId: 'uid-someone-else',
+            isShared: true,
+          ),
+        ],
+      });
+      final priceStore = UserPriceStore(InMemoryStorage(), remote: remote);
+      await priceStore.load();
+
+      final dependencies = AppDependencies(
+        barRepository: BarRepository(
+          primary: _FakeBarSource(const [
+            Bar(
+              id: 'node/1',
+              name: 'Le Zinc Partagé',
+              category: BarCategory.bar,
+              position: LatLng(48.8568, 2.3524),
+            ),
+          ]),
+        ),
+        locationService: _FakeLocationService(const LocationFound(paris)),
+        priceStore: priceStore,
+        tileProvider: _TestTileProvider(),
+      );
+
+      await tester.pumpWidget(BarApp(dependencies: dependencies));
+      await tester.pumpAndSettle();
+
+      // Community price is synced and shown on the card.
+      expect(find.text('Pinte 6,00 €'), findsOneWidget);
+
+      // Open bar details: community price has no delete icon.
+      await tester.tap(find.text('Le Zinc Partagé'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Partagé par la communauté'), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+
+      // Record a new Happy hour price and share it.
+      await tester.tap(find.text('Noter un prix'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tarif Happy hour'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '4,50');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pinte · Happy hour'), findsOneWidget);
+      expect(find.text('4,50 €'), findsOneWidget);
+      expect(find.textContaining('Noté par vous'), findsOneWidget);
+      // Only the user's own shared price has a delete button.
+      expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    },
+  );
 }

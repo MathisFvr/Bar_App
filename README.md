@@ -9,9 +9,10 @@ Application mobile Android (Flutter) permettant de trouver les bars, pubs et bie
 - **Double vue simple** :
   - **Liste** structurée en deux espaces : **Le bar le plus proche** (recherché automatiquement quelle que soit la distance, même s'il est hors du rayon choisi) puis **les autres bars dans la zone**, triables par **Distance** ou par **Prix**, avec choix du rayon (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`).
   - **Carte interactive** (OpenStreetMap) avec mise en avant du bar le plus proche, marqueurs de prix et bouton *« Chercher dans cette zone »*.
-- **Prix disponibles + relevés personnels** :
-  - Affiche les prix publiés dans OpenStreetMap lorsqu'ils existent.
-  - Permet de noter un prix constaté sur place (pinte, demi, cocktail, etc.), sauvegardé sur le téléphone et immédiatement utilisé pour le tri et l'affichage.
+- **Prix partagés entre utilisateurs + OpenStreetMap** :
+  - Affiche les prix partagés par la communauté (Firebase Cloud Firestore, plan gratuit Spark) et ceux publiés dans OpenStreetMap.
+  - Permet de noter un prix constaté sur place (pinte, demi, cocktail, avec option **Happy hour**), immédiatement utilisé pour le tri et l'affichage, et synchronisé automatiquement dès que la connexion est disponible.
+  - Fonctionne aussi sans Firebase (mode local sur le téléphone).
 - **Fiche bar pratique** : itinéraire (Google Maps / Waze / OsmAnd…), horaires, happy hours, téléphone, site web, carte/menu et lien direct vers la fiche OpenStreetMap.
 - **Résilience réseau** : interroge Overpass (complet, avec rotation entre plusieurs serveurs) et Nominatim en parallèle pour afficher les premiers résultats rapidement et garder un secours si Overpass est saturé.
 
@@ -25,6 +26,30 @@ Chaque mise à jour sur `main` (ou sur un tag `v*`) compile, teste et publie aut
 
 > **Astuce pour les mises à jour futures** : par défaut, l'APK est signé avec la clé debug générée par l'environnement de build. Si vous souhaitez installer les futures versions par-dessus une version existante sans désinstaller l'application, générez un keystore Android une seule fois et ajoutez ces 4 secrets dans *Settings → Secrets and variables → Actions* :
 > `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+## Activer la base de prix partagés (Firebase, 100 % gratuit)
+
+L'application utilise l'API REST officielle de **Cloud Firestore** + **Firebase Authentication (Anonyme)** sans SDK natif lourd (aucun fichier `google-services.json` requis, fonctionne sur le **plan gratuit Spark sans carte bancaire** : 50 000 lectures/jour et 20 000 écritures/jour).
+
+1. Créez un projet gratuit sur la [console Firebase](https://console.firebase.google.com/) (plan **Spark**, aucune carte bancaire demandée).
+2. Dans **Build → Authentication → Sign-in method**, activez le fournisseur **Anonyme** (*Anonymous*).
+3. Dans **Build → Firestore Database**, créez une base en région Europe (ex. `eur3` ou `europe-west9`), puis dans l'onglet **Règles** (*Rules*), collez le contenu du fichier `firestore.rules` présent à la racine du dépôt et publiez.
+4. Dans **Paramètres du projet → Général**, ajoutez une application Web (juste pour générer la clé API Web) et récupérez :
+   - **ID du projet** (`projectId`)
+   - **Clé API Web** (`apiKey`)
+5. Ajoutez ces 2 secrets dans GitHub (*Settings → Secrets and variables → Actions*) :
+   - `FIREBASE_PROJECT_ID`
+   - `FIREBASE_API_KEY`
+
+Les prochains APK compilés par GitHub Actions seront automatiquement connectés à votre base partagée. Tant que ces secrets ne sont pas renseignés, l'application fonctionne sans erreur en mode local.
+
+Pour tester en local avec votre projet Firebase :
+
+```bash
+flutter run \
+  --dart-define=FIREBASE_PROJECT_ID=votre-projet-id \
+  --dart-define=FIREBASE_API_KEY=votre-cle-api-web
+```
 
 ## Architecture (pensée pour ajouter des features facilement)
 
@@ -55,14 +80,19 @@ lib/
     ├── location/
     │   └── location_service.dart     # Abstraction GPS (geolocator)
     └── prices/
-        ├── domain/                   # UserPrice, DrinkType, PriceHighlight
-        └── data/user_price_store.dart# Persistance locale (KeyValueStorage)
+        ├── domain/                     # UserPrice, DrinkType, PriceHighlight
+        └── data/
+            ├── key_value_storage.dart  # Stockage clé/valeur local
+            ├── remote_price_repository.dart
+            ├── firebase_auth_service.dart
+            ├── firestore_price_repository.dart
+            └── user_price_store.dart   # Cache local + synchro Firebase hors-ligne
 ```
 
 ### Exemples d'extensions rapides
 
 - **Ajouter un pays** : ajoutez son code ISO dans `AppConfig.supportedCountryCodes` (`lib/core/config/app_config.dart`).
-- **Brancher un backend de prix partagés** : implémentez `BarDataSource` (ou remplacez `UserPriceStore` / `KeyValueStorage`) et injectez-le dans `AppDependencies.create()` (`lib/app_dependencies.dart`) sans modifier les écrans.
+- **Remplacer le backend de prix partagés** : implémentez `RemotePriceRepository` et injectez-le dans `UserPriceStore` depuis `AppDependencies.create()` (`lib/app_dependencies.dart`) sans modifier les écrans.
 - **Ajouter un nouvel onglet (ex. Favoris, Filtres)** : créez `lib/features/favorites/`, enregistrez son store dans `AppDependencies`, puis ajoutez une `NavigationDestination` dans `HomeScreen`.
 
 ## Développement local

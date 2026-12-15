@@ -1,10 +1,14 @@
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 
+import 'core/config/app_config.dart';
 import 'features/bars/data/bar_repository.dart';
 import 'features/bars/data/nominatim_bar_source.dart';
 import 'features/bars/data/overpass_bar_source.dart';
 import 'features/location/location_service.dart';
+import 'features/prices/data/firebase_auth_service.dart';
+import 'features/prices/data/firestore_price_repository.dart';
+import 'features/prices/data/remote_price_repository.dart';
 import 'features/prices/data/user_price_store.dart';
 
 /// Conteneur des services de l'application.
@@ -28,7 +32,20 @@ class AppDependencies {
 
   static Future<AppDependencies> create() async {
     final client = http.Client();
-    final priceStore = UserPriceStore(SharedPreferencesStorage());
+    final storage = SharedPreferencesStorage();
+    final RemotePriceRepository? remotePrices = AppConfig.isFirebaseConfigured
+        ? FirestorePriceRepository(
+            client: client,
+            auth: FirebaseAuthService(
+              client: client,
+              storage: storage,
+              apiKey: AppConfig.firebaseApiKey,
+            ),
+            projectId: AppConfig.firebaseProjectId,
+            databaseId: AppConfig.firebaseDatabaseId,
+          )
+        : null;
+    final priceStore = UserPriceStore(storage, remote: remotePrices);
     await priceStore.load();
 
     return AppDependencies(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/formatters.dart';
@@ -22,16 +24,28 @@ Future<void> showBarDetails(
   );
 }
 
-class _BarDetailsSheet extends StatelessWidget {
+class _BarDetailsSheet extends StatefulWidget {
   const _BarDetailsSheet({required this.nearby, required this.priceStore});
 
   final NearbyBar nearby;
   final UserPriceStore priceStore;
 
   @override
+  State<_BarDetailsSheet> createState() => _BarDetailsSheetState();
+}
+
+class _BarDetailsSheetState extends State<_BarDetailsSheet> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.priceStore.syncBars([widget.nearby.bar.id]));
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bar = nearby.bar;
+    final bar = widget.nearby.bar;
+    final priceStore = widget.priceStore;
 
     return ListenableBuilder(
       listenable: priceStore,
@@ -62,7 +76,7 @@ class _BarDetailsSheet extends StatelessWidget {
                   Chip(
                     visualDensity: VisualDensity.compact,
                     avatar: const Icon(Icons.near_me_outlined, size: 16),
-                    label: Text(formatDistance(nearby.distanceMeters)),
+                    label: Text(formatDistance(widget.nearby.distanceMeters)),
                   ),
                 ],
               ),
@@ -80,9 +94,13 @@ class _BarDetailsSheet extends StatelessWidget {
               const SizedBox(height: 8),
               if (!hasAnyPrice)
                 Text(
-                  'Aucun prix disponible pour ce bar pour le moment. Vous '
-                  'pouvez noter un prix constaté sur place : il sera '
-                  'enregistré sur votre téléphone.',
+                  priceStore.isRemoteEnabled
+                      ? 'Aucun prix disponible pour ce bar pour le moment. '
+                          'Vous pouvez noter un prix constaté sur place : il '
+                          'sera partagé avec les autres utilisateurs.'
+                      : 'Aucun prix disponible pour ce bar pour le moment. '
+                          'Vous pouvez noter un prix constaté sur place : il '
+                          'sera enregistré sur votre téléphone.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -106,11 +124,13 @@ class _BarDetailsSheet extends StatelessWidget {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.local_offer_outlined, size: 20),
-                    title: Text(price.drink.label),
-                    subtitle: Text(
-                      'Noté le ${_formatDate(price.recordedAt)} (sur cet appareil)',
+                    leading: Icon(_priceIcon(price, priceStore), size: 20),
+                    title: Text(
+                      price.isHappyHour
+                          ? '${price.drink.label} · Happy hour'
+                          : price.drink.label,
                     ),
+                    subtitle: Text(_priceSubtitle(price, priceStore)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -118,11 +138,12 @@ class _BarDetailsSheet extends StatelessWidget {
                           formatEuro(price.amount),
                           style: theme.textTheme.titleSmall,
                         ),
-                        IconButton(
-                          tooltip: 'Supprimer',
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          onPressed: () => priceStore.remove(price),
-                        ),
+                        if (priceStore.canDelete(price))
+                          IconButton(
+                            tooltip: 'Supprimer',
+                            icon: const Icon(Icons.delete_outline, size: 20),
+                            onPressed: () => priceStore.remove(price),
+                          ),
                       ],
                     ),
                   ),
@@ -209,16 +230,49 @@ class _BarDetailsSheet extends StatelessWidget {
   }
 
   Future<void> _openAddPriceDialog(BuildContext context, Bar bar) async {
-    final result = await showDialog<({DrinkType drink, double amount})>(
+    final priceStore = widget.priceStore;
+    final result = await showDialog<
+        ({DrinkType drink, double amount, bool isHappyHour})>(
       context: context,
-      builder: (_) => const _AddPriceDialog(),
+      builder: (_) => _AddPriceDialog(
+        isRemoteEnabled: priceStore.isRemoteEnabled,
+      ),
     );
     if (result == null) return;
-    await priceStore.add(
+    final saved = await priceStore.add(
       barId: bar.id,
       drink: result.drink,
       amount: result.amount,
+      isHappyHour: result.isHappyHour,
     );
+    if (!context.mounted || !priceStore.isRemoteEnabled) return;
+    final message = saved.pendingSync
+        ? 'Prix enregistré localement. Il sera partagé dès le retour de la connexion.'
+        : 'Prix partagé avec la communauté.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static IconData _priceIcon(UserPrice price, UserPriceStore store) {
+    if (price.pendingSync) return Icons.cloud_upload_outlined;
+    if (price.isShared) {
+      return store.isMine(price)
+          ? Icons.cloud_done_outlined
+          : Icons.groups_outlined;
+    }
+    return Icons.local_offer_outlined;
+  }
+
+  static String _priceSubtitle(UserPrice price, UserPriceStore store) {
+    final date = _formatDate(price.recordedAt);
+    if (price.pendingSync) {
+      return 'Noté le $date · En attente de partage';
+    }
+    if (price.isShared) {
+      return store.isMine(price)
+          ? 'Noté par vous le $date · Partagé'
+          : 'Partagé par la communauté le $date';
+    }
+    return 'Noté le $date (sur cet appareil)';
   }
 
   static String _formatDate(DateTime date) {
@@ -322,7 +376,9 @@ class _InfoTile extends StatelessWidget {
 }
 
 class _AddPriceDialog extends StatefulWidget {
-  const _AddPriceDialog();
+  const _AddPriceDialog({required this.isRemoteEnabled});
+
+  final bool isRemoteEnabled;
 
   @override
   State<_AddPriceDialog> createState() => _AddPriceDialogState();
@@ -331,6 +387,7 @@ class _AddPriceDialog extends StatefulWidget {
 class _AddPriceDialogState extends State<_AddPriceDialog> {
   final _controller = TextEditingController();
   DrinkType _drink = DrinkType.pint;
+  bool _isHappyHour = false;
   String? _error;
 
   @override
@@ -345,11 +402,16 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
       setState(() => _error = 'Indiquez un prix valide en euros (ex. 6,50).');
       return;
     }
-    Navigator.of(context).pop((drink: _drink, amount: amount));
+    Navigator.of(context).pop((
+      drink: _drink,
+      amount: amount,
+      isHappyHour: _isHappyHour,
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('Noter un prix'),
       content: SingleChildScrollView(
@@ -369,7 +431,14 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            FilterChip(
+              avatar: const Icon(Icons.celebration_outlined, size: 18),
+              label: const Text('Tarif Happy hour'),
+              selected: _isHappyHour,
+              onSelected: (selected) => setState(() => _isHappyHour = selected),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _controller,
               autofocus: true,
@@ -385,6 +454,29 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
                 if (_error != null) setState(() => _error = null);
               },
               onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(
+                  widget.isRemoteEnabled
+                      ? Icons.groups_outlined
+                      : Icons.phone_android,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    widget.isRemoteEnabled
+                        ? 'Ce prix sera partagé avec les autres utilisateurs.'
+                        : 'Enregistré uniquement sur cet appareil.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

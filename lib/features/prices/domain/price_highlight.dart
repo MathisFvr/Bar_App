@@ -2,26 +2,35 @@ import '../../../core/utils/formatters.dart';
 import '../../bars/domain/bar.dart';
 import 'user_price.dart';
 
-/// Prix mis en avant pour un bar (dans la liste et pour le tri).
+/// Prix mis en avant pour un bar (dans la liste, sur la carte et pour le tri).
 class PriceHighlight {
   const PriceHighlight({
     required this.label,
     required this.amount,
     required this.isUserPrice,
+    this.isShared = false,
+    this.isHappyHour = false,
   });
 
   final String label;
   final double amount;
 
-  /// `true` si le prix vient de l'utilisateur, `false` s'il vient d'OSM.
+  /// `true` si le prix provient des utilisateurs (local ou partagé), `false`
+  /// s'il provient des tags OpenStreetMap.
   final bool isUserPrice;
+
+  /// `true` si le prix provient de la base communautaire partagée.
+  final bool isShared;
+
+  /// `true` si le prix correspond à un tarif happy hour.
+  final bool isHappyHour;
 
   String get display => '$label ${formatEuro(amount)}';
 }
 
 /// Choisit le prix le plus représentatif :
-/// 1. la pinte relevée par l'utilisateur (la plus récente),
-/// 2. sinon le prix le plus bas relevé par l'utilisateur,
+/// 1. la pinte la plus récente relevée par les utilisateurs,
+/// 2. sinon le prix utilisateur le plus bas,
 /// 3. sinon le prix le plus bas publié dans OpenStreetMap.
 PriceHighlight? highlightPrice(Bar bar, List<UserPrice> userPrices) {
   if (userPrices.isNotEmpty) {
@@ -30,10 +39,14 @@ PriceHighlight? highlightPrice(Bar bar, List<UserPrice> userPrices) {
     final chosen = pints.isNotEmpty
         ? pints.first
         : userPrices.reduce((a, b) => a.amount <= b.amount ? a : b);
+    final label =
+        chosen.isHappyHour ? '${chosen.drink.label} (HH)' : chosen.drink.label;
     return PriceHighlight(
-      label: chosen.drink.label,
+      label: label,
       amount: chosen.amount,
       isUserPrice: true,
+      isShared: chosen.isShared,
+      isHappyHour: chosen.isHappyHour,
     );
   }
 
@@ -42,7 +55,11 @@ PriceHighlight? highlightPrice(Bar bar, List<UserPrice> userPrices) {
     final amount = extractFirstNumber(price.value);
     if (amount == null || amount <= 0) continue;
     if (best == null || amount < best.amount) {
-      best = PriceHighlight(label: price.label, amount: amount, isUserPrice: false);
+      best = PriceHighlight(
+        label: price.label,
+        amount: amount,
+        isUserPrice: false,
+      );
     }
   }
   return best;

@@ -3,10 +3,57 @@ import 'package:bar_app/features/bars/data/bar_repository.dart';
 import 'package:bar_app/features/bars/domain/bar.dart';
 import 'package:bar_app/features/bars/presentation/bars_controller.dart';
 import 'package:bar_app/features/location/location_service.dart';
+import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
 import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+
+class _StubRemotePrices implements RemotePriceRepository {
+  _StubRemotePrices(this.pricesByBar);
+
+  final Map<String, List<UserPrice>> pricesByBar;
+  int fetchCalls = 0;
+
+  @override
+  String? get currentUserId => 'uid-test';
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<Map<String, List<UserPrice>>> fetchForBars(
+    Iterable<String> barIds,
+  ) async {
+    fetchCalls++;
+    return {
+      for (final id in barIds) id: pricesByBar[id] ?? const <UserPrice>[],
+    };
+  }
+
+  @override
+  Future<UserPrice> addPrice({
+    required String barId,
+    required DrinkType drink,
+    required double amount,
+    required bool isHappyHour,
+    required DateTime recordedAt,
+  }) async {
+    return UserPrice(
+      id: 'remote-1',
+      barId: barId,
+      drink: drink,
+      amount: amount,
+      recordedAt: recordedAt,
+      isHappyHour: isHappyHour,
+      authorId: currentUserId,
+      isShared: true,
+    );
+  }
+
+  @override
+  Future<void> deletePrice(String priceId) async {}
+}
 
 class _StubLocationService implements LocationService {
   _StubLocationService(this.result);
@@ -215,6 +262,50 @@ void main() {
     expect(controller.closestSearchError, isNull);
     expect(controller.closestBar?.bar.id, 'node/remote');
     expect(controller.isClosestOutsideZone, isTrue);
+  });
+
+  test('syncs shared community prices automatically for discovered bars', () async {
+    final remote = _StubRemotePrices({
+      'node/close': [
+        UserPrice(
+          id: 'shared-1',
+          barId: 'node/close',
+          drink: DrinkType.pint,
+          amount: 4.5,
+          recordedAt: DateTime(2026, 12, 15, 18, 0),
+          isHappyHour: true,
+          authorId: 'uid-community',
+          isShared: true,
+        ),
+      ],
+    });
+    final priceStore = UserPriceStore(InMemoryStorage(), remote: remote);
+    await priceStore.load();
+
+    final controller = BarsController(
+      repository: BarRepository(primary: _StubBarSource(sampleBars)),
+      locationService: _StubLocationService(const LocationFound(dublin)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.start();
+    // Allow microtasks from unawaited syncBars to settle.
+    await Future<void>.delayed(Duration.zero);
+
+    expect(remote.fetchCalls, 1);
+    expect(controller.closestBar?.price?.amount, 4.5);
+    expect(controller.closestBar?.price?.display, 'Pinte (HH) 4,50 €');
+
+    controller.setSortMode(SortMode.price);
+    expect(
+      controller.bars.map((b) => b.bar.id),
+      ['node/close', 'node/far', 'node/mid'],
+    );
+
+    await controller.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(remote.fetchCalls, 2);
   });
 
   test('exposes location issue when GPS permission is denied', () async {

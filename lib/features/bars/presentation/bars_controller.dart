@@ -171,6 +171,9 @@ class BarsController extends ChangeNotifier {
         _isRefining = !update.isComplete;
         _isDegraded = update.isDegraded;
         _notify();
+        if (bars.isNotEmpty) {
+          unawaited(_priceStore.syncBars(bars.map((item) => item.bar.id)));
+        }
       }
     } catch (error) {
       if (_disposed || generation != _generation) return;
@@ -203,6 +206,7 @@ class BarsController extends ChangeNotifier {
   /// Relance la recherche courante en ignorant le cache.
   Future<void> refresh() {
     _repository.clearCache();
+    _priceStore.clearSyncCache();
     return search(_searchCenter);
   }
 
@@ -236,6 +240,7 @@ class BarsController extends ChangeNotifier {
         if (update.bar != null) {
           _closestOutsideZone = update.bar;
           _viewCache = null;
+          unawaited(_priceStore.syncBars([update.bar!.id]));
         }
         _isClosestDegraded = update.isDegraded;
         _isSearchingClosest = !update.isComplete;

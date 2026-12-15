@@ -132,18 +132,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showAbout(BuildContext context) {
+    final isSharedEnabled = widget.dependencies.priceStore.isRemoteEnabled;
+    final pricesDescription = isSharedEnabled
+        ? 'Prix : partagés par la communauté (Firebase) et complétés par '
+            'OpenStreetMap lorsqu\'ils sont renseignés.'
+        : 'Prix : affichés lorsqu\'ils sont renseignés dans OpenStreetMap, '
+            'ou lorsque vous les avez notés vous-même (enregistrés uniquement '
+            'sur votre téléphone).';
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text(AppConfig.appName),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Text(
             'Trouve les bars, pubs et biergartens les plus proches '
             '(${AppConfig.supportedCountriesLabel}).\n\n'
             'Données : © contributeurs OpenStreetMap (licence ODbL).\n\n'
-            'Prix : affichés lorsqu\'ils sont renseignés dans OpenStreetMap, '
-            'ou lorsque vous les avez notés vous-même (enregistrés uniquement '
-            'sur votre téléphone).',
+            '$pricesDescription',
           ),
         ),
         actions: [

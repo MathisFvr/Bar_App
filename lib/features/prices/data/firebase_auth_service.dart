@@ -243,7 +243,7 @@ class FirebaseAuthService {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
-            body: '{}',
+            body: '{"returnSecureToken":true}',
           )
           .timeout(requestTimeout);
     } on TimeoutException {

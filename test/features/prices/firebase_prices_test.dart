@@ -20,6 +20,7 @@ void main() {
         networkCalls++;
         expect(request.url.path, '/v1/accounts:signUp');
         expect(request.url.queryParameters['key'], 'test-api-key');
+        expect(jsonDecode(request.body), {'returnSecureToken': true});
         return http.Response(
           jsonEncode({
             'idToken': 'token-1',

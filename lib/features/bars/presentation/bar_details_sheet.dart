@@ -138,6 +138,12 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                           formatEuro(price.amount),
                           style: theme.textTheme.titleSmall,
                         ),
+                        if (price.pendingSync && priceStore.isRemoteEnabled)
+                          IconButton(
+                            tooltip: 'Réessayer le partage',
+                            icon: const Icon(Icons.sync, size: 20),
+                            onPressed: () => _retryPendingSync(context),
+                          ),
                         if (priceStore.canDelete(price))
                           IconButton(
                             tooltip: 'Supprimer',
@@ -246,9 +252,25 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
       isHappyHour: result.isHappyHour,
     );
     if (!context.mounted || !priceStore.isRemoteEnabled) return;
-    final message = saved.pendingSync
-        ? 'Prix enregistré localement. Il sera partagé dès le retour de la connexion.'
-        : 'Prix partagé avec la communauté.';
+    final String message;
+    if (saved.pendingSync) {
+      final detail = priceStore.lastSyncError;
+      message = detail == null
+          ? 'Prix enregistré localement. Il sera partagé dès le retour de la connexion.'
+          : 'En attente de partage ($detail)';
+    } else {
+      message = 'Prix partagé avec la communauté.';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _retryPendingSync(BuildContext context) async {
+    final priceStore = widget.priceStore;
+    await priceStore.syncPending();
+    if (!context.mounted) return;
+    final message = priceStore.pendingSyncCount == 0
+        ? 'Prix partagés avec la communauté.'
+        : 'Partage toujours en attente (${priceStore.lastSyncError ?? 'réseau indisponible'})';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 

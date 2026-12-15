@@ -132,26 +132,46 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showAbout(BuildContext context) {
-    final isSharedEnabled = widget.dependencies.priceStore.isRemoteEnabled;
+    final priceStore = widget.dependencies.priceStore;
+    final isSharedEnabled = priceStore.isRemoteEnabled;
     final pricesDescription = isSharedEnabled
         ? 'Prix : partagés par la communauté (Firebase) et complétés par '
             'OpenStreetMap lorsqu\'ils sont renseignés.'
         : 'Prix : affichés lorsqu\'ils sont renseignés dans OpenStreetMap, '
             'ou lorsque vous les avez notés vous-même (enregistrés uniquement '
             'sur votre téléphone).';
+    final statusLines = <String>[
+      if (isSharedEnabled)
+        'Synchronisation Firebase : active (${AppConfig.firebaseProjectId.isEmpty ? 'personnalisée' : AppConfig.firebaseProjectId})',
+      if (priceStore.pendingSyncCount > 0)
+        'En attente de partage : ${priceStore.pendingSyncCount}',
+      if (priceStore.lastSyncError != null)
+        'Dernière erreur de synchro : ${priceStore.lastSyncError}',
+    ];
+    final statusBlock =
+        statusLines.isEmpty ? '' : '\n\n${statusLines.join('\n')}';
+
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text(AppConfig.appName),
         content: SingleChildScrollView(
           child: Text(
             'Trouve les bars, pubs et biergartens les plus proches '
             '(${AppConfig.supportedCountriesLabel}).\n\n'
             'Données : © contributeurs OpenStreetMap (licence ODbL).\n\n'
-            '$pricesDescription',
+            '$pricesDescription$statusBlock',
           ),
         ),
         actions: [
+          if (isSharedEnabled && priceStore.pendingSyncCount > 0)
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(priceStore.syncPending());
+              },
+              child: const Text('Synchroniser'),
+            ),
           TextButton(
             onPressed: () => openExternal(
               Uri.parse('https://www.openstreetmap.org/copyright'),
@@ -159,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Licence OSM'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Fermer'),
           ),
         ],

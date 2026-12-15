@@ -69,21 +69,33 @@ abstract final class AppConfig {
   /// Durée de conservation en mémoire des prix partagés synchronisés par bar.
   static const Duration sharedPricesCacheTtl = Duration(minutes: 5);
 
+  /// Nom par défaut de la base Cloud Firestore.
+  static const String defaultFirebaseDatabaseId = '(default)';
+
+  static const String _rawFirebaseProjectId =
+      String.fromEnvironment('FIREBASE_PROJECT_ID');
+
+  static const String _rawFirebaseApiKey =
+      String.fromEnvironment('FIREBASE_API_KEY');
+
+  static const String _rawFirebaseDatabaseId = String.fromEnvironment(
+    'FIREBASE_DATABASE_ID',
+    defaultValue: defaultFirebaseDatabaseId,
+  );
+
   /// Identifiant du projet Firebase pour les prix partagés (passé à la
   /// compilation via `--dart-define=FIREBASE_PROJECT_ID=...`).
   /// Vide tant que Firebase n'est pas configuré : l'app reste alors en mode local.
-  static const String firebaseProjectId =
-      String.fromEnvironment('FIREBASE_PROJECT_ID');
+  static String get firebaseProjectId => _rawFirebaseProjectId.trim();
 
   /// Clé API Web Firebase (passée via `--dart-define=FIREBASE_API_KEY=...`).
-  static const String firebaseApiKey =
-      String.fromEnvironment('FIREBASE_API_KEY');
+  static String get firebaseApiKey => _rawFirebaseApiKey.trim();
 
   /// Nom de la base Cloud Firestore (`(default)` par défaut).
-  static const String firebaseDatabaseId = String.fromEnvironment(
-    'FIREBASE_DATABASE_ID',
-    defaultValue: '(default)',
-  );
+  static String get firebaseDatabaseId {
+    final trimmed = _rawFirebaseDatabaseId.trim();
+    return trimmed.isEmpty ? defaultFirebaseDatabaseId : trimmed;
+  }
 
   /// `true` si la synchronisation Firebase des prix partagés est configurée.
   static bool get isFirebaseConfigured =>

@@ -56,10 +56,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_DATABASE_ID: ${{ secrets.FIREBASE_DATABASE_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID || vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY || vars.FIREBASE_API_KEY }}
+          FIREBASE_DATABASE_ID: ${{ secrets.FIREBASE_DATABASE_ID || vars.FIREBASE_DATABASE_ID }}
         run: |
+          FIREBASE_PROJECT_ID="$(printf '%s' "$FIREBASE_PROJECT_ID" | tr -d '\r\n ')"
+          FIREBASE_API_KEY="$(printf '%s' "$FIREBASE_API_KEY" | tr -d '\r\n ')"
+          FIREBASE_DATABASE_ID="$(printf '%s' "$FIREBASE_DATABASE_ID" | tr -d '\r\n ')"
           DART_DEFINES=()
           if [[ -n "$FIREBASE_PROJECT_ID" ]]; then
             DART_DEFINES+=("--dart-define=FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID")
@@ -69,6 +72,11 @@ jobs:
           fi
           if [[ -n "$FIREBASE_DATABASE_ID" ]]; then
             DART_DEFINES+=("--dart-define=FIREBASE_DATABASE_ID=$FIREBASE_DATABASE_ID")
+          fi
+          if [[ -n "$FIREBASE_PROJECT_ID" && -n "$FIREBASE_API_KEY" ]]; then
+            echo "Firebase configuré pour le projet : $FIREBASE_PROJECT_ID"
+          else
+            echo "Firebase non configuré (mode local uniquement)."
           fi
           flutter build apk --release "${DART_DEFINES[@]}"
 

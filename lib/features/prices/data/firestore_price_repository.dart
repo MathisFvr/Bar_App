@@ -15,7 +15,7 @@ class FirestorePriceRepository implements RemotePriceRepository {
     required this._client,
     required this._auth,
     required this._projectId,
-    this._databaseId = AppConfig.firebaseDatabaseId,
+    this._databaseId = AppConfig.defaultFirebaseDatabaseId,
     this._collection = 'prices',
     this.requestTimeout = const Duration(seconds: 15),
     this._baseUrl = 'https://firestore.googleapis.com/v1',

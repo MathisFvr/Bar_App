@@ -232,7 +232,7 @@ void main() {
 
     test('fetchNearby filters out bars outside radius and deduplicates', () async {
       final client = MockClient((request) async {
-        expect(request.url.queryParameters['countrycodes'], 'fr,ie');
+        expect(request.url.queryParameters['countrycodes'], 'fr,ie,cz');
         return http.Response(
           jsonEncode([
             {

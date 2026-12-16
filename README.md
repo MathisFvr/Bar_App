@@ -1,103 +1,118 @@
 # Bar App
 
-Application mobile Android (Flutter) permettant de trouver les bars, pubs et biergartens les plus proches en **France**, en **Irlande** et en **République tchèque**, avec affichage des prix lorsqu'ils sont disponibles.
+Android mobile app (Flutter) to find the nearest bars, pubs, and beer gardens across **France**, **Ireland**, the **Czech Republic**, and **Latvia**, with community-shared and OpenStreetMap prices in local or preferred currencies.
 
-## Fonctionnalités
+## Features
 
-- **Localisation automatique + recherche libre sur carte** : trouve les bars autour de votre position GPS ou dans n'importe quelle zone déplacée sur la carte.
-- **Couverture France, Irlande et République tchèque** : filtre OpenStreetMap sur `FR`, `IE` et `CZ` (bars, pubs, biergartens).
-- **Double vue simple** :
-  - **Liste** structurée en deux espaces : **Le bar le plus proche** (recherché automatiquement quelle que soit la distance, même s'il est hors du rayon choisi) puis **les autres bars dans la zone**, triables par **Distance** ou par **Prix**, avec choix du rayon (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`).
-  - **Carte interactive** (OpenStreetMap) avec mise en avant du bar le plus proche, marqueurs de prix et bouton *« Chercher dans cette zone »*.
-- **Prix partagés entre utilisateurs + OpenStreetMap** :
-  - Affiche les prix partagés par la communauté (Firebase Cloud Firestore, plan gratuit Spark) et ceux publiés dans OpenStreetMap.
-  - Permet de noter un prix constaté sur place (pinte, demi, cocktail, avec option **Happy hour**), immédiatement utilisé pour le tri et l'affichage, et synchronisé automatiquement dès que la connexion est disponible.
-  - Fonctionne aussi sans Firebase (mode local sur le téléphone).
-- **Fiche bar pratique** : itinéraire (Google Maps / Waze / OsmAnd…), horaires, happy hours, téléphone, site web, carte/menu et lien direct vers la fiche OpenStreetMap.
-- **Résilience réseau** : interroge Overpass (complet, avec rotation entre plusieurs serveurs) et Nominatim en parallèle pour afficher les premiers résultats rapidement et garder un secours si Overpass est saturé.
+- **Automatic location + free map browsing**: discovers bars around your GPS position or anywhere you pan on the map, with quick-jump shortcuts to Paris, Dublin, Prague, and Riga.
+- **Multi-country coverage**: filters OpenStreetMap venues in `FR`, `IE`, `CZ`, and `LV` (bars, pubs, and beer gardens).
+- **Four-tab interface**:
+  - **List**: organized into two sections — **Closest bar** (automatically searched regardless of distance, even outside the chosen radius) and **other bars in the area**, sortable by **Distance** or **Price** (normalized across currencies), with selectable search radius (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`) and an accent-insensitive local search bar.
+  - **Interactive Map** (OpenStreetMap): highlights the closest bar, displays price badges, and includes a *"Search this area"* action.
+  - **Compass**: Sea of Thieves-style compass pointing to the closest bar, with live GPS updates and erratic needle agitation once you are within `10 m`.
+  - **Settings**: light / dark / system theme, French / English interface language, and display currency preference.
+- **Foreign currency support**:
+  - Automatically detects each bar's local currency (e.g., `CZK / Kč` in the Czech Republic, `EUR / €` in France, Ireland, and Latvia) and parses currency symbols/ISO codes from OpenStreetMap tags.
+  - Lets you pick the currency when recording a price (`EUR`, `CZK`, `GBP`, `CHF`, `PLN`, `USD`, or any ISO 4217 code from OSM/Firestore).
+  - Supports displaying prices either in each bar's local currency or converted to your preferred currency using cached ECB exchange rates (via Frankfurter API, with built-in offline fallback rates).
+- **Community-shared prices + OpenStreetMap**:
+  - Displays community prices synced through Firebase Cloud Firestore (free Spark plan) alongside OpenStreetMap price tags.
+  - Record drink prices on the spot (pint, half pint, cocktail, etc., with an optional **Happy hour** flag), immediately reflected in sorting and markers, with automatic offline queue sync.
+  - Also works completely without Firebase in local-only mode.
+- **Practical bar details sheet**: turn-by-turn directions (Google Maps / Waze / OsmAnd…), opening hours, happy hours, phone, website, menu link, and direct link to edit/view on OpenStreetMap.
+- **Network resilience & persistent spatial cache**: queries Overpass (full dataset, rotating across multiple endpoints) and Nominatim in parallel for fast initial results, and caches explored areas locally across refreshes and restarts.
 
-## Télécharger et installer l'APK sur mobile
+## Download and install the APK on Android
 
-Chaque mise à jour sur `main` (ou sur un tag `v*`) compile, teste et publie automatiquement un APK prêt à installer dans l'onglet **Releases** de GitHub :
+Every push to `main` (or to a `v*` tag) automatically builds, tests, and publishes a ready-to-install APK under GitHub **Releases**:
 
-1. Depuis votre téléphone Android, ouvrez la page **Releases** du dépôt (`https://github.com/MathisFvr/Bar_App/releases`).
-2. Téléchargez **`bar-app.apk`**.
-3. Ouvrez le fichier téléchargé et autorisez l'installation depuis cette source si Android le demande.
+1. On your Android phone, open the repository's **Releases** page (`https://github.com/MathisFvr/Bar_App/releases`).
+2. Download **`bar-app.apk`**.
+3. Open the downloaded file and allow installation from this source if prompted by Android.
 
-> **Astuce pour les mises à jour futures** : par défaut, l'APK est signé avec la clé debug générée par l'environnement de build. Si vous souhaitez installer les futures versions par-dessus une version existante sans désinstaller l'application, générez un keystore Android une seule fois et ajoutez ces 4 secrets dans *Settings → Secrets and variables → Actions* :
+> **Tip for seamless updates**: by default, the APK is signed with the debug keystore generated by the CI runner. To install future updates on top of an existing installation without uninstalling first, generate an Android keystore once and add these 4 secrets in *Settings → Secrets and variables → Actions*:
 > `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
-## Activer la base de prix partagés (Firebase, 100 % gratuit)
+## Enable the shared prices database (Firebase, 100% free)
 
-L'application utilise l'API REST officielle de **Cloud Firestore** + **Firebase Authentication (Anonyme)** sans SDK natif lourd (aucun fichier `google-services.json` requis, fonctionne sur le **plan gratuit Spark sans carte bancaire** : 50 000 lectures/jour et 20 000 écritures/jour).
+The app uses the official **Cloud Firestore** + **Firebase Authentication (Anonymous)** REST APIs with no heavy native SDK (no `google-services.json` required; runs on the **free Spark plan without a credit card**: 50,000 reads/day and 20,000 writes/day).
 
-1. Créez un projet gratuit sur la [console Firebase](https://console.firebase.google.com/) (plan **Spark**, aucune carte bancaire demandée).
-2. Dans **Build → Authentication → Sign-in method**, activez le fournisseur **Anonyme** (*Anonymous*).
-3. Dans **Build → Firestore Database**, créez une base en région Europe (ex. `eur3` ou `europe-west9`), puis dans l'onglet **Règles** (*Rules*), collez le contenu du fichier `firestore.rules` présent à la racine du dépôt et publiez.
-4. Dans **Paramètres du projet → Général**, ajoutez une application Web (juste pour générer la clé API Web) et récupérez :
-   - **ID du projet** (`projectId`)
-   - **Clé API Web** (`apiKey`)
-5. Ajoutez ces 2 secrets dans GitHub (*Settings → Secrets and variables → Actions*) :
+1. Create a free project in the [Firebase Console](https://console.firebase.google.com/) (**Spark** plan, no credit card required).
+2. Under **Build → Authentication → Sign-in method**, enable the **Anonymous** sign-in provider.
+3. Under **Build → Firestore Database**, create a database in a European region (e.g., `eur3` or `europe-west9`), then open the **Rules** tab, paste the contents of `firestore.rules` from the repository root, and publish.
+4. Under **Project settings → General**, register a Web app (solely to generate a Web API key) and copy:
+   - **Project ID** (`projectId`)
+   - **Web API Key** (`apiKey`)
+5. Add these 2 secrets in GitHub (*Settings → Secrets and variables → Actions*):
    - `FIREBASE_PROJECT_ID`
    - `FIREBASE_API_KEY`
 
-Les prochains APK compilés par GitHub Actions seront automatiquement connectés à votre base partagée. Tant que ces secrets ne sont pas renseignés, l'application fonctionne sans erreur en mode local.
+Future APKs built by GitHub Actions will automatically connect to your shared database. Without these secrets, the app runs seamlessly in local-only mode.
 
-Pour tester en local avec votre projet Firebase :
+To run locally with your Firebase project:
 
 ```bash
 flutter run \
-  --dart-define=FIREBASE_PROJECT_ID=votre-projet-id \
-  --dart-define=FIREBASE_API_KEY=votre-cle-api-web
+  --dart-define=FIREBASE_PROJECT_ID=your-project-id \
+  --dart-define=FIREBASE_API_KEY=your-web-api-key
 ```
 
-## Architecture (pensée pour ajouter des features facilement)
+## Architecture
 
-Le code est organisé par fonctionnalité dans `lib/` avec des interfaces découplées :
+The codebase is organized by feature under `lib/` with decoupled interfaces to make extensions straightforward:
 
 ```text
 lib/
-├── main.dart                         # Point d'entrée
-├── app.dart                          # Thème Material 3 clair/sombre et MaterialApp
-├── app_dependencies.dart             # Injection de toutes les dépendances
+├── main.dart                         # App entry point
+├── app.dart                          # Material 3 light/dark themes, locale & MaterialApp
+├── app_dependencies.dart             # Dependency injection container
 ├── core/
-│   ├── config/app_config.dart        # Pays, rayons, endpoints, limites
-│   └── utils/                        # Calculs géo, formatage FR, ouverture de liens
+│   ├── config/app_config.dart        # Supported countries, radii, endpoints, cache TTLs
+│   ├── l10n/app_localizations.dart   # French / English translations & currency/distance formatting
+│   └── utils/                        # Geo math, multi-currency & search formatters, external links
 └── features/
     ├── bars/
-    │   ├── domain/bar.dart           # Modèle métier Bar / BarCategory / OsmPrice
+    │   ├── domain/bar.dart           # Bar / BarCategory / OsmPrice models & local currency inference
     │   ├── data/
-    │   │   ├── bar_data_source.dart  # Interface BarDataSource
+    │   │   ├── bar_data_source.dart  # BarDataSource interface
     │   │   ├── overpass_bar_source.dart
     │   │   ├── nominatim_bar_source.dart
     │   │   ├── osm_tag_parser.dart
-    │   │   └── bar_repository.dart   # Cache, fusion, stratégie rapide + complet
+    │   │   └── bar_repository.dart   # Persistent spatial cache, merging, fast + full strategy
     │   └── presentation/
-    │       ├── bars_controller.dart  # État, tri, gestion des recherches
-    │       ├── home_screen.dart      # Navigation Liste / Carte, rayon, statuts
-    │       ├── bar_details_sheet.dart# Fiche bar + ajout/suppression de prix
+    │       ├── bars_controller.dart  # State, cross-currency sorting, search filter
+    │       ├── home_screen.dart      # Navigation tabs, radius selector, search bar, status banners
+    │       ├── bar_details_sheet.dart# Bar sheet + multi-currency add/delete price flow
     │       └── widgets/              # BarListView, BarMapView
+    ├── compass/
+    │   ├── compass_math.dart         # Bearing, relative angles & <10 m agitation math
+    │   ├── compass_service.dart      # Heading sensor abstraction
+    │   └── presentation/             # BarCompassView & CompassDialPainter
     ├── location/
-    │   └── location_service.dart     # Abstraction GPS (geolocator)
-    └── prices/
-        ├── domain/                     # UserPrice, DrinkType, PriceHighlight
-        └── data/
-            ├── key_value_storage.dart  # Stockage clé/valeur local
-            ├── remote_price_repository.dart
-            ├── firebase_auth_service.dart
-            ├── firestore_price_repository.dart
-            └── user_price_store.dart   # Cache local + synchro Firebase hors-ligne
+    │   └── location_service.dart     # GPS abstraction (geolocator)
+    ├── prices/
+    │   ├── domain/                   # AppCurrency, UserPrice, DrinkType, PriceHighlight
+    │   └── data/
+    │       ├── key_value_storage.dart
+    │       ├── exchange_rate_service.dart # Cached ECB/Frankfurter exchange rates + offline fallback
+    │       ├── remote_price_repository.dart
+    │       ├── firebase_auth_service.dart
+    │       ├── firestore_price_repository.dart
+    │       └── user_price_store.dart # Local cache + offline-first Firebase sync
+    └── settings/
+        ├── app_settings_store.dart   # Persisted theme, language & display currency preferences
+        └── presentation/             # SettingsView
 ```
 
-### Exemples d'extensions rapides
+### Quick extension examples
 
-- **Ajouter un pays** : ajoutez son code ISO dans `AppConfig.supportedCountryCodes` (`lib/core/config/app_config.dart`).
-- **Remplacer le backend de prix partagés** : implémentez `RemotePriceRepository` et injectez-le dans `UserPriceStore` depuis `AppDependencies.create()` (`lib/app_dependencies.dart`) sans modifier les écrans.
-- **Ajouter un nouvel onglet (ex. Favoris, Filtres)** : créez `lib/features/favorites/`, enregistrez son store dans `AppDependencies`, puis ajoutez une `NavigationDestination` dans `HomeScreen`.
+- **Add a country**: add its ISO 3166-1 alpha-2 code to `AppConfig.supportedCountryCodes` (`lib/core/config/app_config.dart`), map its local currency in `AppCurrency.countryDefaultCurrencyCodes` (`lib/features/prices/domain/currency.dart`) if it does not use EUR, and update localized country labels in `AppLocalizations`.
+- **Replace the shared prices backend**: implement `RemotePriceRepository` and wire it into `UserPriceStore` in `AppDependencies.create()` (`lib/app_dependencies.dart`) without touching any UI screens.
+- **Add a new tab (e.g., Favorites, Filters)**: create `lib/features/favorites/`, register its store in `AppDependencies`, and add a `NavigationDestination` in `HomeScreen`.
 
-## Développement local
+## Local development
 
-Prérequis : Flutter SDK (stable, Dart ≥ 3.14) et Android SDK (API 36) pour compiler l'APK.
+Prerequisites: Flutter SDK (stable, Dart ≥ 3.14) and Android SDK (API 36) to build the APK.
 
 ```bash
 flutter pub get
@@ -106,8 +121,9 @@ flutter test
 flutter build apk --release
 ```
 
-L'APK généré se trouve dans `build/app/outputs/flutter-apk/app-release.apk`.
+The generated APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
-## Données & Licence
+## Data & License
 
-Données cartographiques et bars fournis par les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (licence ODbL).
+- Map tiles and bar data are provided by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL license).
+- Indicative currency exchange rates are fetched from [Frankfurter](https://frankfurter.dev/) (European Central Bank reference rates).

@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/launcher.dart';
+import '../../prices/data/exchange_rate_service.dart';
 import '../../prices/data/user_price_store.dart';
+import '../../prices/domain/currency.dart';
 import '../../prices/domain/user_price.dart';
 import '../domain/bar.dart';
 import 'bars_controller.dart';
@@ -15,21 +17,35 @@ Future<void> showBarDetails(
   BuildContext context, {
   required NearbyBar nearby,
   required UserPriceStore priceStore,
+  AppCurrency? preferredCurrency,
+  ExchangeRateStore? exchangeRates,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _BarDetailsSheet(nearby: nearby, priceStore: priceStore),
+    builder: (_) => _BarDetailsSheet(
+      nearby: nearby,
+      priceStore: priceStore,
+      preferredCurrency: preferredCurrency,
+      exchangeRates: exchangeRates,
+    ),
   );
 }
 
 class _BarDetailsSheet extends StatefulWidget {
-  const _BarDetailsSheet({required this.nearby, required this.priceStore});
+  const _BarDetailsSheet({
+    required this.nearby,
+    required this.priceStore,
+    this.preferredCurrency,
+    this.exchangeRates,
+  });
 
   final NearbyBar nearby;
   final UserPriceStore priceStore;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   State<_BarDetailsSheet> createState() => _BarDetailsSheetState();
@@ -48,9 +64,14 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
     final l10n = AppLocalizations.of(context);
     final bar = widget.nearby.bar;
     final priceStore = widget.priceStore;
+    final preferredCurrency = widget.preferredCurrency;
+    final exchangeRates = widget.exchangeRates;
+    final fallbackCurrency = bar.defaultCurrency;
 
     return ListenableBuilder(
-      listenable: priceStore,
+      listenable: exchangeRates == null
+          ? priceStore
+          : Listenable.merge([priceStore, exchangeRates]),
       builder: (context, _) {
         final userPrices = priceStore.pricesFor(bar.id);
         final hasAnyPrice = bar.osmPrices.isNotEmpty || userPrices.isNotEmpty;
@@ -105,51 +126,25 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
                 ),
               if (bar.osmPrices.isNotEmpty) ...[
                 for (final price in bar.osmPrices)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.public, size: 20),
-                    title: Text(l10n.osmPriceLabel(price.label)),
-                    subtitle: Text(l10n.osmSourceSubtitle),
-                    trailing: Text(
-                      price.value,
-                      style: theme.textTheme.titleSmall,
-                    ),
+                  _buildOsmPriceTile(
+                    theme: theme,
+                    l10n: l10n,
+                    price: price,
+                    fallbackCurrency: fallbackCurrency,
+                    preferredCurrency: preferredCurrency,
+                    exchangeRates: exchangeRates,
                   ),
               ],
               if (userPrices.isNotEmpty) ...[
                 for (final price in userPrices)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(_priceIcon(price, priceStore), size: 20),
-                    title: Text(
-                      price.isHappyHour
-                          ? l10n.drinkHappyHourTitle(price.drink)
-                          : l10n.drinkLabel(price.drink),
-                    ),
-                    subtitle: Text(_priceSubtitle(price, priceStore, l10n)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.formatEuro(price.amount),
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        if (price.pendingSync && priceStore.isRemoteEnabled)
-                          IconButton(
-                            tooltip: l10n.retryUploadTooltip,
-                            icon: const Icon(Icons.sync, size: 20),
-                            onPressed: () => _retryPendingSync(context),
-                          ),
-                        if (priceStore.canDelete(price))
-                          IconButton(
-                            tooltip: l10n.delete,
-                            icon: const Icon(Icons.delete_outline, size: 20),
-                            onPressed: () => priceStore.remove(price),
-                          ),
-                      ],
-                    ),
+                  _buildUserPriceTile(
+                    context: context,
+                    theme: theme,
+                    l10n: l10n,
+                    price: price,
+                    priceStore: priceStore,
+                    preferredCurrency: preferredCurrency,
+                    exchangeRates: exchangeRates,
                   ),
               ],
               const Divider(height: 28),
@@ -232,13 +227,127 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
     );
   }
 
+  Widget _buildOsmPriceTile({
+    required ThemeData theme,
+    required AppLocalizations l10n,
+    required OsmPrice price,
+    required AppCurrency fallbackCurrency,
+    required AppCurrency? preferredCurrency,
+    required ExchangeRateStore? exchangeRates,
+  }) {
+    final parsed = parseOsmPrice(
+      price.value,
+      fallbackCurrency: fallbackCurrency,
+    );
+    final converted = parsed == null
+        ? null
+        : l10n.formatConvertedEstimate(
+            parsed.amount,
+            parsed.currency,
+            preferredCurrency: preferredCurrency,
+            exchangeRates: exchangeRates,
+          );
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.public, size: 20),
+      title: Text(l10n.osmPriceLabel(price.label)),
+      subtitle: Text(l10n.osmSourceSubtitle),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            price.value,
+            style: theme.textTheme.titleSmall,
+          ),
+          if (converted != null)
+            Text(
+              converted,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUserPriceTile({
+    required BuildContext context,
+    required ThemeData theme,
+    required AppLocalizations l10n,
+    required UserPrice price,
+    required UserPriceStore priceStore,
+    required AppCurrency? preferredCurrency,
+    required ExchangeRateStore? exchangeRates,
+  }) {
+    final converted = l10n.formatConvertedEstimate(
+      price.amount,
+      price.currency,
+      preferredCurrency: preferredCurrency,
+      exchangeRates: exchangeRates,
+    );
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(_priceIcon(price, priceStore), size: 20),
+      title: Text(
+        price.isHappyHour
+            ? l10n.drinkHappyHourTitle(price.drink)
+            : l10n.drinkLabel(price.drink),
+      ),
+      subtitle: Text(_priceSubtitle(price, priceStore, l10n)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                l10n.formatPrice(price.amount, price.currency),
+                style: theme.textTheme.titleSmall,
+              ),
+              if (converted != null)
+                Text(
+                  converted,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+          if (price.pendingSync && priceStore.isRemoteEnabled)
+            IconButton(
+              tooltip: l10n.retryUploadTooltip,
+              icon: const Icon(Icons.sync, size: 20),
+              onPressed: () => _retryPendingSync(context),
+            ),
+          if (priceStore.canDelete(price))
+            IconButton(
+              tooltip: l10n.delete,
+              icon: const Icon(Icons.delete_outline, size: 20),
+              onPressed: () => priceStore.remove(price),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openAddPriceDialog(BuildContext context, Bar bar) async {
     final priceStore = widget.priceStore;
     final result = await showDialog<
-        ({DrinkType drink, double amount, bool isHappyHour})>(
+        ({
+          DrinkType drink,
+          double amount,
+          String currencyCode,
+          bool isHappyHour,
+        })>(
       context: context,
       builder: (_) => _AddPriceDialog(
         isRemoteEnabled: priceStore.isRemoteEnabled,
+        initialCurrency: bar.defaultCurrency,
       ),
     );
     if (result == null) return;
@@ -246,6 +355,7 @@ class _BarDetailsSheetState extends State<_BarDetailsSheet> {
       barId: bar.id,
       drink: result.drink,
       amount: result.amount,
+      currencyCode: result.currencyCode,
       isHappyHour: result.isHappyHour,
     );
     if (!context.mounted || !priceStore.isRemoteEnabled) return;
@@ -396,9 +506,13 @@ class _InfoTile extends StatelessWidget {
 }
 
 class _AddPriceDialog extends StatefulWidget {
-  const _AddPriceDialog({required this.isRemoteEnabled});
+  const _AddPriceDialog({
+    required this.isRemoteEnabled,
+    required this.initialCurrency,
+  });
 
   final bool isRemoteEnabled;
+  final AppCurrency initialCurrency;
 
   @override
   State<_AddPriceDialog> createState() => _AddPriceDialogState();
@@ -407,8 +521,15 @@ class _AddPriceDialog extends StatefulWidget {
 class _AddPriceDialogState extends State<_AddPriceDialog> {
   final _controller = TextEditingController();
   DrinkType _drink = DrinkType.pint;
+  late AppCurrency _currency;
   bool _isHappyHour = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _currency = widget.initialCurrency;
+  }
 
   @override
   void dispose() {
@@ -416,15 +537,26 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
     super.dispose();
   }
 
+  List<AppCurrency> get _currencyChoices {
+    if (AppCurrency.selectableCurrencies.contains(_currency)) {
+      return AppCurrency.selectableCurrencies;
+    }
+    return [_currency, ...AppCurrency.selectableCurrencies];
+  }
+
   void _submit() {
     final amount = parseAmount(_controller.text);
-    if (amount == null || amount <= 0 || amount > 500) {
-      setState(() => _error = AppLocalizations.of(context).invalidPriceError);
+    if (amount == null || amount <= 0 || amount > _currency.maxPriceAmount) {
+      setState(
+        () => _error =
+            AppLocalizations.of(context).invalidPriceForCurrencyError(_currency),
+      );
       return;
     }
     Navigator.of(context).pop((
       drink: _drink,
       amount: amount,
+      currencyCode: _currency.code,
       isHappyHour: _isHappyHour,
     ));
   }
@@ -460,14 +592,39 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
               onSelected: (selected) => setState(() => _isHappyHour = selected),
             ),
             const SizedBox(height: 12),
+            Text(
+              l10n.currencyLabel,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final currency in _currencyChoices)
+                  ChoiceChip(
+                    key: Key('price_currency_${currency.code}'),
+                    visualDensity: VisualDensity.compact,
+                    label: Text(l10n.currencyChipLabel(currency)),
+                    selected: _currency == currency,
+                    onSelected: (_) => setState(() {
+                      _currency = currency;
+                      _error = null;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _controller,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: l10n.priceInEurosLabel,
-                hintText: l10n.priceInputHint,
-                suffixText: '€',
+                labelText: l10n.priceInCurrencyLabel(_currency),
+                hintText: l10n.priceInputHintFor(_currency),
+                suffixText: _currency.symbol,
                 errorText: _error,
                 border: const OutlineInputBorder(),
               ),

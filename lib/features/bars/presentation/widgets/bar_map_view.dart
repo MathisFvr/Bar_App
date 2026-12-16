@@ -8,6 +8,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/geo.dart';
 import '../../../../core/utils/launcher.dart';
+import '../../../prices/data/exchange_rate_service.dart';
+import '../../../prices/domain/currency.dart';
 import '../../domain/bar.dart';
 import '../bars_controller.dart';
 
@@ -18,6 +20,8 @@ class BarMapView extends StatefulWidget {
     required this.controller,
     required this.onBarTap,
     this.tileProvider,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   final BarsController controller;
@@ -25,6 +29,8 @@ class BarMapView extends StatefulWidget {
 
   /// Optionnel : permet d'injecter un fournisseur de tuiles dans les tests.
   final TileProvider? tileProvider;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   State<BarMapView> createState() => _BarMapViewState();
@@ -379,7 +385,12 @@ class _BarMapViewState extends State<BarMapView> {
                       const SizedBox(width: 2),
                     ],
                     Text(
-                      l10n.formatEuro(price.amount),
+                      l10n.formatDisplayPrice(
+                        price.amount,
+                        price.currency,
+                        preferredCurrency: widget.preferredCurrency,
+                        exchangeRates: widget.exchangeRates,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.clip,
                       style: TextStyle(

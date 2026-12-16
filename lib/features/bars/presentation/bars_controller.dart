@@ -7,6 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/geo.dart';
 import '../../location/location_service.dart';
+import '../../prices/data/exchange_rate_service.dart';
 import '../../prices/data/user_price_store.dart';
 import '../../prices/domain/price_highlight.dart';
 import '../data/bar_repository.dart';
@@ -35,13 +36,16 @@ class BarsController extends ChangeNotifier {
     required this._repository,
     required this._locationService,
     required this._priceStore,
+    this._exchangeRates,
   }) {
     _priceStore.addListener(_onPricesChanged);
+    _exchangeRates?.addListener(_onPricesChanged);
   }
 
   final BarRepository _repository;
   final LocationService _locationService;
   final UserPriceStore _priceStore;
+  final ExchangeRateStore? _exchangeRates;
 
   LatLng? _userPosition;
   LatLng _searchCenter = AppConfig.defaultCenter;
@@ -157,7 +161,11 @@ class BarsController extends ChangeNotifier {
       return NearbyBar(
         bar: remote,
         distanceMeters: distanceInMeters(origin, remote.position),
-        price: highlightPrice(remote, _priceStore.pricesFor(remote.id)),
+        price: highlightPrice(
+          remote,
+          _priceStore.pricesFor(remote.id),
+          exchangeRates: _exchangeRates,
+        ),
       );
     }
     var best = _results.first;
@@ -173,7 +181,11 @@ class BarsController extends ChangeNotifier {
     return NearbyBar(
       bar: best,
       distanceMeters: bestDistance,
-      price: highlightPrice(best, _priceStore.pricesFor(best.id)),
+      price: highlightPrice(
+        best,
+        _priceStore.pricesFor(best.id),
+        exchangeRates: _exchangeRates,
+      ),
     );
   }
 
@@ -426,7 +438,11 @@ class BarsController extends ChangeNotifier {
           : NearbyBar(
               bar: remote,
               distanceMeters: distanceInMeters(center, remote.position),
-              price: highlightPrice(remote, _priceStore.pricesFor(remote.id)),
+              price: highlightPrice(
+                remote,
+                _priceStore.pricesFor(remote.id),
+                exchangeRates: _exchangeRates,
+              ),
             );
       return _ComputedBars(
         bars: const [],
@@ -442,7 +458,11 @@ class BarsController extends ChangeNotifier {
         NearbyBar(
           bar: bar,
           distanceMeters: distanceInMeters(center, bar.position),
-          price: highlightPrice(bar, _priceStore.pricesFor(bar.id)),
+          price: highlightPrice(
+            bar,
+            _priceStore.pricesFor(bar.id),
+            exchangeRates: _exchangeRates,
+          ),
         ),
     ]..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
 
@@ -483,12 +503,28 @@ class BarsController extends ChangeNotifier {
 
     if (_sortMode == SortMode.price) {
       // Tri stable : à prix égal (ou sans prix), l'ordre de distance est
-      // conservé. Les bars sans prix connu sont placés à la fin.
+      // conservé. Les prix de devises différentes sont comparés via leur
+      // équivalent en euros. Les bars sans prix connu sont placés à la fin.
       final indexed = limited.asMap().entries.toList()
         ..sort((a, b) {
-          final pa = a.value.price?.amount;
-          final pb = b.value.price?.amount;
-          if (pa != null && pb != null && pa != pb) return pa.compareTo(pb);
+          final pa = a.value.price;
+          final pb = b.value.price;
+          if (pa != null && pb != null) {
+            final cmp = pa.currencyCode == pb.currencyCode
+                ? pa.amount.compareTo(pb.amount)
+                : comparableAmountInEur(
+                    pa.amount,
+                    pa.currency,
+                    exchangeRates: _exchangeRates,
+                  ).compareTo(
+                    comparableAmountInEur(
+                      pb.amount,
+                      pb.currency,
+                      exchangeRates: _exchangeRates,
+                    ),
+                  );
+            if (cmp != 0) return cmp;
+          }
           if (pa != null && pb == null) return -1;
           if (pa == null && pb != null) return 1;
           return a.key.compareTo(b.key);
@@ -528,6 +564,7 @@ class BarsController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _priceStore.removeListener(_onPricesChanged);
+    _exchangeRates?.removeListener(_onPricesChanged);
     super.dispose();
   }
 }

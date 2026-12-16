@@ -1,3 +1,5 @@
+import 'currency.dart';
+
 /// Boissons pour lesquelles l'utilisateur peut noter un prix.
 enum DrinkType {
   pint('pint', 'Pinte'),
@@ -32,6 +34,7 @@ class UserPrice {
     required this.drink,
     required this.amount,
     required this.recordedAt,
+    this.currencyCode = AppCurrency.defaultCode,
     this.isHappyHour = false,
     this.authorId,
     this.isShared = false,
@@ -42,8 +45,12 @@ class UserPrice {
   final String barId;
   final DrinkType drink;
 
-  /// Montant en euros.
+  /// Montant dans la devise [currencyCode].
   final double amount;
+
+  /// Code ISO 4217 de la devise (`EUR`, `CZK`, `GBP`…).
+  final String currencyCode;
+
   final DateTime recordedAt;
 
   /// `true` si le tarif correspond à un happy hour.
@@ -60,11 +67,14 @@ class UserPrice {
   /// partagée.
   final bool pendingSync;
 
+  AppCurrency get currency => AppCurrency.fromCode(currencyCode);
+
   UserPrice copyWith({
     String? id,
     String? barId,
     DrinkType? drink,
     double? amount,
+    String? currencyCode,
     DateTime? recordedAt,
     bool? isHappyHour,
     String? authorId,
@@ -77,6 +87,7 @@ class UserPrice {
       barId: barId ?? this.barId,
       drink: drink ?? this.drink,
       amount: amount ?? this.amount,
+      currencyCode: currencyCode ?? this.currencyCode,
       recordedAt: recordedAt ?? this.recordedAt,
       isHappyHour: isHappyHour ?? this.isHappyHour,
       authorId: clearAuthorId ? null : (authorId ?? this.authorId),
@@ -90,6 +101,7 @@ class UserPrice {
         'barId': barId,
         'drink': drink.storageKey,
         'amount': amount,
+        'currency': currency.code,
         'recordedAt': recordedAt.toIso8601String(),
         if (isHappyHour) 'isHappyHour': true,
         if (authorId != null) 'authorId': authorId,
@@ -98,7 +110,8 @@ class UserPrice {
       };
 
   /// Renvoie `null` si l'entrée est corrompue (elle est alors ignorée).
-  /// Compatible avec les anciennes sauvegardes locales (sans champs partagés).
+  /// Compatible avec les anciennes sauvegardes locales (sans devise ni champs
+  /// partagés).
   static UserPrice? fromJson(Object? json) {
     if (json is! Map) return null;
     final id = json['id'];
@@ -112,11 +125,16 @@ class UserPrice {
       return null;
     }
     final authorId = json['authorId'];
+    final rawCurrency = json['currency'];
+    final currencyCode =
+        AppCurrency.normalizeCode(rawCurrency is String ? rawCurrency : null) ??
+            AppCurrency.defaultCode;
     return UserPrice(
       id: id,
       barId: barId,
       drink: DrinkType.fromStorage(json['drink']?.toString()),
       amount: amount.toDouble(),
+      currencyCode: currencyCode,
       recordedAt: recordedAt,
       isHappyHour: json['isHappyHour'] == true,
       authorId: authorId is String && authorId.isNotEmpty ? authorId : null,

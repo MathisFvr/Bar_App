@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/config/app_config.dart';
+import '../domain/currency.dart';
 import '../domain/user_price.dart';
 import 'key_value_storage.dart';
 import 'remote_price_repository.dart';
@@ -125,8 +126,10 @@ class UserPriceStore extends ChangeNotifier {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     bool isHappyHour = false,
   }) async {
+    final normalizedCurrency = AppCurrency.fromCode(currencyCode).code;
     final now = _clock();
     final remote = _remote;
 
@@ -136,6 +139,7 @@ class UserPriceStore extends ChangeNotifier {
           barId: barId,
           drink: drink,
           amount: amount,
+          currencyCode: normalizedCurrency,
           isHappyHour: isHappyHour,
           recordedAt: now,
         );
@@ -155,6 +159,7 @@ class UserPriceStore extends ChangeNotifier {
           barId: barId,
           drink: drink,
           amount: amount,
+          currencyCode: normalizedCurrency,
           recordedAt: now,
           isHappyHour: isHappyHour,
           isShared: false,
@@ -172,6 +177,7 @@ class UserPriceStore extends ChangeNotifier {
       barId: barId,
       drink: drink,
       amount: amount,
+      currencyCode: normalizedCurrency,
       recordedAt: now,
       isHappyHour: isHappyHour,
     );
@@ -321,6 +327,7 @@ class UserPriceStore extends ChangeNotifier {
           barId: pending.barId,
           drink: pending.drink,
           amount: pending.amount,
+          currencyCode: pending.currencyCode,
           isHappyHour: pending.isHappyHour,
           recordedAt: pending.recordedAt,
         );

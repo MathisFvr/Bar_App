@@ -5,6 +5,8 @@ import '../../features/bars/data/osm_tag_parser.dart';
 import '../../features/bars/domain/bar.dart';
 import '../../features/compass/compass_math.dart' as compass_math;
 import '../../features/location/location_service.dart';
+import '../../features/prices/data/exchange_rate_service.dart';
+import '../../features/prices/domain/currency.dart';
 import '../../features/prices/domain/price_highlight.dart';
 import '../../features/prices/domain/user_price.dart';
 import '../config/app_config.dart';
@@ -75,11 +77,80 @@ class AppLocalizations {
   String formatRadius(int meters) =>
       formatters.formatRadius(meters, decimalSeparator: _decimalSeparator);
 
-  String formatEuro(double amount) => formatters.formatEuro(
-        amount,
-        decimalSeparator: _decimalSeparator,
-        symbolBefore: isEnglish,
-      );
+  String formatPrice(
+    double amount,
+    AppCurrency currency, {
+    bool approximate = false,
+  }) {
+    final formatted = formatters.formatPrice(
+      amount,
+      currency: currency,
+      decimalSeparator: _decimalSeparator,
+      preferPrefixSymbol: isEnglish,
+    );
+    return approximate ? '≈ $formatted' : formatted;
+  }
+
+  String formatEuro(double amount) => formatPrice(amount, AppCurrency.eur);
+
+  /// Formate un prix selon la préférence d'affichage (`null` = devise d'origine
+  /// du bar, sinon conversion indicative dans [preferredCurrency]).
+  String formatDisplayPrice(
+    double amount,
+    AppCurrency sourceCurrency, {
+    AppCurrency? preferredCurrency,
+    ExchangeRateStore? exchangeRates,
+  }) {
+    final converted = formatConvertedEstimate(
+      amount,
+      sourceCurrency,
+      preferredCurrency: preferredCurrency,
+      exchangeRates: exchangeRates,
+    );
+    return converted ?? formatPrice(amount, sourceCurrency);
+  }
+
+  /// Renvoie l'équivalent converti (ex. « ≈ 2,60 € ») uniquement si
+  /// [preferredCurrency] est défini, différent de [sourceCurrency], et qu'un
+  /// taux de change est disponible.
+  String? formatConvertedEstimate(
+    double amount,
+    AppCurrency sourceCurrency, {
+    AppCurrency? preferredCurrency,
+    ExchangeRateStore? exchangeRates,
+  }) {
+    if (preferredCurrency == null ||
+        preferredCurrency.code == sourceCurrency.code) {
+      return null;
+    }
+    final converted = exchangeRates?.convert(
+          amount,
+          from: sourceCurrency.code,
+          to: preferredCurrency.code,
+        ) ??
+        sourceCurrency.approxConvertTo(amount, preferredCurrency);
+    if (converted == null) return null;
+    return formatPrice(converted, preferredCurrency, approximate: true);
+  }
+
+  String currencyName(AppCurrency currency) => switch (currency.code) {
+        'EUR' => 'Euro',
+        'CZK' => _t('Couronne tchèque', 'Czech koruna'),
+        'GBP' => _t('Livre sterling', 'British pound'),
+        'CHF' => _t('Franc suisse', 'Swiss franc'),
+        'PLN' => _t('Złoty polonais', 'Polish złoty'),
+        'USD' => _t('Dollar américain', 'US dollar'),
+        'HUF' => _t('Forint hongrois', 'Hungarian forint'),
+        'SEK' => _t('Couronne suédoise', 'Swedish krona'),
+        'DKK' => _t('Couronne danoise', 'Danish krone'),
+        'NOK' => _t('Couronne norvégienne', 'Norwegian krone'),
+        _ => currency.code,
+      };
+
+  String currencyChipLabel(AppCurrency currency) =>
+      currency.symbol == currency.code
+          ? currency.code
+          : '${currency.code} (${currency.symbol})';
 
   String formatDate(DateTime date) {
     String two(int n) => n.toString().padLeft(2, '0');
@@ -152,7 +223,11 @@ class AppLocalizations {
     return joined[0].toUpperCase() + joined.substring(1);
   }
 
-  String formatPriceHighlight(PriceHighlight highlight) {
+  String formatPriceHighlight(
+    PriceHighlight highlight, {
+    AppCurrency? preferredCurrency,
+    ExchangeRateStore? exchangeRates,
+  }) {
     final String label;
     if (highlight.drink != null) {
       final base = drinkLabel(highlight.drink!);
@@ -160,14 +235,20 @@ class AppLocalizations {
     } else {
       label = osmPriceLabel(highlight.label);
     }
-    return '$label ${formatEuro(highlight.amount)}';
+    final priceText = formatDisplayPrice(
+      highlight.amount,
+      highlight.currency,
+      preferredCurrency: preferredCurrency,
+      exchangeRates: exchangeRates,
+    );
+    return '$label $priceText';
   }
 
   // --- Navigation & général ---
 
   String get supportedCountries => _t(
-        'France, Irlande et République tchèque',
-        'France, Ireland and the Czech Republic',
+        'France, Irlande, République tchèque et Lettonie',
+        'France, Ireland, the Czech Republic and Latvia',
       );
 
   String get homeTitle => _t('Bars à proximité', 'Nearby bars');
@@ -567,14 +648,26 @@ class AppLocalizations {
   String get menuQuickAction => _t('Carte', 'Menu');
   String get websiteQuickAction => _t('Site', 'Website');
 
-  String get invalidPriceError => _t(
-        'Indiquez un prix valide en euros (ex. 6,50).',
-        'Enter a valid price in euros (e.g. 6.50).',
-      );
+  String get invalidPriceError => invalidPriceForCurrencyError(AppCurrency.eur);
 
+  String invalidPriceForCurrencyError(AppCurrency currency) {
+    final example = priceInputHintFor(currency);
+    return _t(
+      'Indiquez un prix valide en ${currency.code} (ex. $example).',
+      'Enter a valid price in ${currency.code} (e.g. $example).',
+    );
+  }
+
+  String get currencyLabel => _t('Devise', 'Currency');
   String get happyHourPriceChip => _t('Tarif Happy hour', 'Happy hour price');
-  String get priceInEurosLabel => _t('Prix en euros', 'Price in euros');
-  String get priceInputHint => _t('6,50', '6.50');
+  String get priceInEurosLabel => priceInCurrencyLabel(AppCurrency.eur);
+  String priceInCurrencyLabel(AppCurrency currency) => _t(
+        'Prix (${currency.code})',
+        'Price (${currency.code})',
+      );
+  String get priceInputHint => priceInputHintFor(AppCurrency.eur);
+  String priceInputHintFor(AppCurrency currency) =>
+      isEnglish ? currency.exampleInputEn : currency.exampleInputFr;
 
   String get priceWillBeSharedNote => _t(
         'Ce prix sera partagé avec les autres utilisateurs.',
@@ -711,6 +804,30 @@ class AppLocalizations {
         AppLanguage.fr => _t('Français', 'French'),
         AppLanguage.en => _t('Anglais', 'English'),
       };
+
+  String get currencySectionTitle => _t('Devise', 'Currency');
+  String get currencyTitle =>
+      _t('Devise d\'affichage', 'Display currency');
+
+  String get localCurrencyChipLabel => _t('Locale', 'Local');
+
+  String currencyModeDescription(AppCurrency? preferredCurrency) {
+    if (preferredCurrency == null) {
+      return _t(
+        'Devise locale de chaque pays (EUR, CZK…)',
+        'Local currency of each country (EUR, CZK…)',
+      );
+    }
+    return _t(
+      'Converti en ${currencyName(preferredCurrency)} (${preferredCurrency.code})',
+      'Converted to ${currencyName(preferredCurrency)} (${preferredCurrency.code})',
+    );
+  }
+
+  String get convertedCurrencyNote => _t(
+        'Conversion indicative basée sur les taux de change BCE.',
+        'Indicative conversion based on ECB exchange rates.',
+      );
 
   String get applicationSectionTitle => _t('Application', 'Application');
   String get aboutTileTitle => _t('À propos de ${AppConfig.appName}', 'About ${AppConfig.appName}');

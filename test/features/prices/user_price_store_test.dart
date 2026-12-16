@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:bar_app/features/bars/domain/bar.dart';
 import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
+import 'package:bar_app/features/prices/domain/currency.dart';
 import 'package:bar_app/features/prices/domain/price_highlight.dart';
 import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,7 @@ class _FakeRemotePriceRepository implements RemotePriceRepository {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     required bool isHappyHour,
     required DateTime recordedAt,
   }) async {
@@ -50,6 +52,7 @@ class _FakeRemotePriceRepository implements RemotePriceRepository {
       barId: barId,
       drink: drink,
       amount: amount,
+      currencyCode: currencyCode,
       recordedAt: recordedAt,
       isHappyHour: isHappyHour,
       authorId: userId,
@@ -118,10 +121,32 @@ void main() {
       await store.load();
       final loaded = store.pricesFor('node/1').single;
       expect(loaded.amount, 5.8);
+      expect(loaded.currencyCode, 'EUR');
       expect(loaded.isHappyHour, isFalse);
       expect(loaded.isShared, isFalse);
       expect(loaded.pendingSync, isFalse);
       expect(store.canDelete(loaded), isTrue);
+    });
+
+    test('persists and reloads foreign currency prices (CZK)', () async {
+      final storage = InMemoryStorage();
+      final store = UserPriceStore(storage);
+      await store.load();
+
+      final saved = await store.add(
+        barId: 'node/cz1',
+        drink: DrinkType.pint,
+        amount: 65,
+        currencyCode: 'CZK',
+      );
+      expect(saved.currencyCode, 'CZK');
+
+      final reloaded = UserPriceStore(storage);
+      await reloaded.load();
+      final loaded = reloaded.pricesFor('node/cz1').single;
+      expect(loaded.amount, 65.0);
+      expect(loaded.currencyCode, 'CZK');
+      expect(loaded.currency, AppCurrency.czk);
     });
 
     test('ignores corrupted JSON gracefully', () async {
@@ -312,6 +337,36 @@ void main() {
       expect(highlight!.display, 'Pinte (HH) 4,50 €');
       expect(highlight.isShared, isTrue);
       expect(highlight.isHappyHour, isTrue);
+    });
+
+    test('parses CZK OSM prices and compares cross-currency prices accurately', () {
+      const pragueBar = Bar(
+        id: 'node/cz',
+        name: 'U Zlatého Tygra',
+        category: BarCategory.pub,
+        position: LatLng(50.0865, 14.4178),
+        osmPrices: [
+          OsmPrice(label: 'Cocktail', value: '5.00 EUR'), // ~125 CZK
+          OsmPrice(label: 'Pinte', value: '65 Kč'), // ~2.60 EUR
+        ],
+      );
+      final highlight = highlightPrice(pragueBar, const []);
+      expect(highlight, isNotNull);
+      expect(highlight!.amount, 65.0);
+      expect(highlight.currencyCode, 'CZK');
+      expect(highlight.display, 'Pinte 65 Kč');
+
+      // Unitless OSM tag in Czech Republic falls back to CZK.
+      const unitlessPragueBar = Bar(
+        id: 'node/cz2',
+        name: 'Lokál',
+        category: BarCategory.pub,
+        position: LatLng(50.0882, 14.4250),
+        osmPrices: [OsmPrice(label: 'Pinte', value: '69')],
+      );
+      final unitlessHighlight = highlightPrice(unitlessPragueBar, const []);
+      expect(unitlessHighlight?.currencyCode, 'CZK');
+      expect(unitlessHighlight?.display, 'Pinte 69 Kč');
     });
 
     test('returns null when neither user nor OSM prices exist', () {

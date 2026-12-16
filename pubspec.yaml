@@ -1,5 +1,5 @@
 name: bar_app
-description: "Trouve les bars les plus proches (France, Irlande et République tchèque)."
+description: "Find the nearest bars (France, Ireland, the Czech Republic and Latvia)."
 publish_to: 'none'
 version: 1.0.0+1
 

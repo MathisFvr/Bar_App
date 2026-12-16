@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/launcher.dart';
+import '../../../prices/data/exchange_rate_service.dart';
+import '../../../prices/domain/currency.dart';
 import '../../domain/bar.dart';
 import '../bars_controller.dart';
 
@@ -18,15 +20,21 @@ class BarListView extends StatelessWidget {
     required this.onBarTap,
     required this.onPickOnMap,
     this.onOpenCompass,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   final BarsController controller;
   final ValueChanged<NearbyBar> onBarTap;
   final VoidCallback onPickOnMap;
   final VoidCallback? onOpenCompass;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   static const LatLng _parisCenter = LatLng(48.8566, 2.3522);
   static const LatLng _dublinCenter = LatLng(53.3498, -6.2603);
+  static const LatLng _pragueCenter = LatLng(50.0755, 14.4378);
+  static const LatLng _rigaCenter = LatLng(56.9496, 24.1052);
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +113,8 @@ class BarListView extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 6),
               child: _BarTile(
                 nearby: nearby,
+                preferredCurrency: preferredCurrency,
+                exchangeRates: exchangeRates,
                 onTap: () => onBarTap(nearby),
               ),
             );
@@ -132,6 +142,8 @@ class BarListView extends StatelessWidget {
               controller: controller,
               onBarTap: onBarTap,
               onOpenCompass: onOpenCompass,
+              preferredCurrency: preferredCurrency,
+              exchangeRates: exchangeRates,
             );
           }
           if (index == 1) {
@@ -151,6 +163,8 @@ class BarListView extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 6),
             child: _BarTile(
               nearby: nearby,
+              preferredCurrency: preferredCurrency,
+              exchangeRates: exchangeRates,
               onTap: () => onBarTap(nearby),
             ),
           );
@@ -165,11 +179,15 @@ class _ClosestBarSection extends StatelessWidget {
     required this.controller,
     required this.onBarTap,
     this.onOpenCompass,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   final BarsController controller;
   final ValueChanged<NearbyBar> onBarTap;
   final VoidCallback? onOpenCompass;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +245,8 @@ class _ClosestBarSection extends StatelessWidget {
             isOutsideZone: isOutsideZone,
             radiusMeters: controller.radiusMeters,
             isRefining: controller.isSearchingClosest,
+            preferredCurrency: preferredCurrency,
+            exchangeRates: exchangeRates,
             onTap: () => onBarTap(closest),
             onOpenCompass: onOpenCompass,
           )
@@ -301,6 +321,8 @@ class _ClosestBarCard extends StatelessWidget {
     required this.isRefining,
     required this.onTap,
     this.onOpenCompass,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   final NearbyBar nearby;
@@ -309,6 +331,8 @@ class _ClosestBarCard extends StatelessWidget {
   final bool isRefining;
   final VoidCallback onTap;
   final VoidCallback? onOpenCompass;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +451,11 @@ class _ClosestBarCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            l10n.formatPriceHighlight(price),
+                            l10n.formatPriceHighlight(
+                              price,
+                              preferredCurrency: preferredCurrency,
+                              exchangeRates: exchangeRates,
+                            ),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: price.isUserPrice
                                   ? theme.colorScheme.onSecondaryContainer
@@ -903,6 +931,7 @@ class _IdleFallback extends StatelessWidget {
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
               ActionChip(
@@ -915,6 +944,16 @@ class _IdleFallback extends StatelessWidget {
                 label: const Text('Dublin'),
                 onPressed: () => onQuickCity(BarListView._dublinCenter),
               ),
+              ActionChip(
+                avatar: const Icon(Icons.place_outlined, size: 16),
+                label: const Text('Prague'),
+                onPressed: () => onQuickCity(BarListView._pragueCenter),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.place_outlined, size: 16),
+                label: const Text('Riga'),
+                onPressed: () => onQuickCity(BarListView._rigaCenter),
+              ),
             ],
           ),
         ],
@@ -924,10 +963,17 @@ class _IdleFallback extends StatelessWidget {
 }
 
 class _BarTile extends StatelessWidget {
-  const _BarTile({required this.nearby, required this.onTap});
+  const _BarTile({
+    required this.nearby,
+    required this.onTap,
+    this.preferredCurrency,
+    this.exchangeRates,
+  });
 
   final NearbyBar nearby;
   final VoidCallback onTap;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   Widget build(BuildContext context) {
@@ -1021,7 +1067,11 @@ class _BarTile extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        l10n.formatPriceHighlight(price),
+                        l10n.formatPriceHighlight(
+                          price,
+                          preferredCurrency: preferredCurrency,
+                          exchangeRates: exchangeRates,
+                        ),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: price.isUserPrice
                               ? theme.colorScheme.onSecondaryContainer

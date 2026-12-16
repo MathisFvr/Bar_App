@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/geo.dart';
+import '../../prices/domain/currency.dart';
 import '../domain/bar.dart';
 import 'bar_data_source.dart';
 import 'osm_tag_parser.dart';
@@ -152,13 +153,23 @@ class NominatimBarSource implements BarDataSource {
     final address = OsmTagParser.stringTags(item['address']);
     final rawName = item['name']?.toString().trim();
 
+    final position = LatLng(lat, lon);
+    final rawCountryCode = address['country_code']?.trim();
+    final nominatimCountry =
+        rawCountryCode != null && RegExp(r'^[A-Za-z]{2}$').hasMatch(rawCountryCode)
+            ? rawCountryCode.toUpperCase()
+            : null;
+
     return Bar(
       id: '$osmType/$id',
       name: (rawName == null || rawName.isEmpty)
           ? OsmTagParser.name(extra)
           : rawName,
       category: category,
-      position: LatLng(lat, lon),
+      position: position,
+      countryCode: nominatimCountry ??
+          OsmTagParser.countryCode(extra) ??
+          AppCurrency.inferSupportedCountryCode(position),
       address: _formatAddress(address),
       openingHours: OsmTagParser.openingHours(extra),
       happyHours: OsmTagParser.happyHours(extra),

@@ -1,5 +1,8 @@
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/utils/formatters.dart';
+import '../../prices/domain/currency.dart';
+
 /// Type d'établissement (correspond au tag OSM `amenity`).
 enum BarCategory {
   bar('bar', 'Bar'),
@@ -51,6 +54,7 @@ class Bar {
     required this.name,
     required this.category,
     required this.position,
+    this.countryCode,
     this.address,
     this.openingHours,
     this.happyHours,
@@ -65,6 +69,9 @@ class Bar {
   final String name;
   final BarCategory category;
   final LatLng position;
+
+  /// Code pays ISO 3166-1 alpha-2 majuscule (`FR`, `IE`, `CZ`, `LV`…), si connu.
+  final String? countryCode;
   final String? address;
   final String? openingHours;
   final String? happyHours;
@@ -72,6 +79,21 @@ class Bar {
   final String? website;
   final String? menuUrl;
   final List<OsmPrice> osmPrices;
+
+  /// Devise locale présumée de ce bar (d'après le pays, les tags de prix OSM
+  /// ou la position géographique).
+  AppCurrency get defaultCurrency {
+    if (countryCode != null && countryCode!.isNotEmpty) {
+      return AppCurrency.forCountryCode(countryCode);
+    }
+    for (final price in osmPrices) {
+      final detected = detectCurrencyInText(price.value);
+      if (detected != null) return detected;
+    }
+    return AppCurrency.forCountryCode(
+      AppCurrency.inferSupportedCountryCode(position),
+    );
+  }
 
   /// Lien vers la fiche OpenStreetMap (pour consulter ou compléter les
   /// informations, y compris les prix).
@@ -83,6 +105,7 @@ class Bar {
         'category': category.osmValue,
         'lat': position.latitude,
         'lon': position.longitude,
+        if (countryCode != null) 'countryCode': countryCode,
         if (address != null) 'address': address,
         if (openingHours != null) 'openingHours': openingHours,
         if (happyHours != null) 'happyHours': happyHours,
@@ -137,6 +160,7 @@ class Bar {
       name: name,
       category: category,
       position: LatLng(latitude, longitude),
+      countryCode: optString('countryCode')?.toUpperCase(),
       address: optString('address'),
       openingHours: optString('openingHours'),
       happyHours: optString('happyHours'),
@@ -155,6 +179,7 @@ class Bar {
       name: name,
       category: category,
       position: position,
+      countryCode: countryCode ?? other.countryCode,
       address: address ?? other.address,
       openingHours: openingHours ?? other.openingHours,
       happyHours: happyHours ?? other.happyHours,

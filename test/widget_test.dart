@@ -7,6 +7,7 @@ import 'package:bar_app/features/bars/presentation/home_screen.dart';
 import 'package:bar_app/features/location/location_service.dart';
 import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
+import 'package:bar_app/features/prices/domain/currency.dart';
 import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,7 @@ class _FakeRemotePrices implements RemotePriceRepository {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     required bool isHappyHour,
     required DateTime recordedAt,
   }) async {
@@ -44,6 +46,7 @@ class _FakeRemotePrices implements RemotePriceRepository {
       barId: barId,
       drink: drink,
       amount: amount,
+      currencyCode: currencyCode,
       recordedAt: recordedAt,
       isHappyHour: isHappyHour,
       authorId: currentUserId,
@@ -204,6 +207,8 @@ void main() {
     expect(find.textContaining('refusé'), findsOneWidget);
     expect(find.text('Paris'), findsOneWidget);
     expect(find.text('Dublin'), findsOneWidget);
+    expect(find.text('Prague'), findsOneWidget);
+    expect(find.text('Riga'), findsOneWidget);
   });
 
   testWidgets('shows closest bar outside zone and supports 10 km search', (
@@ -427,5 +432,59 @@ void main() {
     expect(find.text('Le bar le plus proche'), findsOneWidget);
     expect(find.text('Le Café de l’Étoile'), findsOneWidget);
     expect(find.text('The Irish Rover'), findsOneWidget);
+  });
+
+  testWidgets('defaults add-price dialog to CZK for Czech bars and allows recording Kč prices', (
+    tester,
+  ) async {
+    const prague = LatLng(50.0755, 14.4378);
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+
+    final dependencies = AppDependencies(
+      barRepository: BarRepository(
+        primary: _FakeBarSource(const [
+          Bar(
+            id: 'node/cz-pub',
+            name: 'Lokál Dlouhááá',
+            category: BarCategory.pub,
+            position: prague,
+            countryCode: 'CZ',
+          ),
+        ]),
+      ),
+      locationService: _FakeLocationService(const LocationFound(prague)),
+      priceStore: priceStore,
+      tileProvider: _TestTileProvider(),
+    );
+
+    await tester.pumpWidget(BarApp(dependencies: dependencies));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lokál Dlouhááá'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Noter un prix'));
+    await tester.pumpAndSettle();
+
+    // CZK is automatically pre-selected for a Czech bar.
+    expect(find.text('Prix (CZK)'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '75',
+    );
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('75 Kč'), findsOneWidget);
+    expect(priceStore.pricesFor('node/cz-pub').single.currencyCode, 'CZK');
+
+    // Dismiss sheet and verify the list shows the CZK highlight.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Pinte 75 Kč'), findsOneWidget);
   });
 }

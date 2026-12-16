@@ -7,7 +7,15 @@ abstract final class OsmTagParser {
 
   /// Nom affichable du lieu.
   static String name(Map<String, String> tags) {
-    for (final key in const ['name', 'name:fr', 'name:en', 'name:ga', 'brand']) {
+    for (final key in const [
+      'name',
+      'name:fr',
+      'name:en',
+      'name:ga',
+      'name:cs',
+      'name:lv',
+      'brand',
+    ]) {
       final value = tags[key]?.trim();
       if (value != null && value.isNotEmpty) return value;
     }
@@ -48,6 +56,18 @@ abstract final class OsmTagParser {
 
   static String? happyHours(Map<String, String> tags) =>
       _firstNonEmpty(tags, const ['happy_hours', 'opening_hours:happy_hours']);
+
+  static final RegExp _countryCodePattern = RegExp(r'^[A-Za-z]{2}$');
+
+  /// Code pays ISO 3166-1 alpha-2 majuscule (`FR`, `IE`, `CZ`, `LV`…) s'il est
+  /// renseigné dans les tags OSM.
+  static String? countryCode(Map<String, String> tags) {
+    final raw =
+        _firstNonEmpty(tags, const ['addr:country', 'contact:country', 'country']);
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    return _countryCodePattern.hasMatch(trimmed) ? trimmed.toUpperCase() : null;
+  }
 
   /// Prix éventuellement renseignés dans OSM. Il n'existe pas de convention
   /// unique : on accepte toute clé contenant un segment `price`

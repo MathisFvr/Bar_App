@@ -18,11 +18,11 @@ abstract final class AppConfig {
 
   /// Pays couverts (codes ISO 3166-1 alpha-2). Ajouter un code ici suffit
   /// pour étendre l'application à un nouveau pays.
-  static const List<String> supportedCountryCodes = ['FR', 'IE', 'CZ'];
+  static const List<String> supportedCountryCodes = ['FR', 'IE', 'CZ', 'LV'];
 
   /// Libellé lisible des pays couverts, affiché à l'utilisateur.
   static const String supportedCountriesLabel =
-      'France, Irlande et République tchèque';
+      'France, Irlande, République tchèque et Lettonie';
 
   /// Serveurs Overpass interrogés dans l'ordre (repli automatique si l'un
   /// d'eux est saturé ou indisponible).
@@ -73,6 +73,13 @@ abstract final class AppConfig {
 
   /// Durée de conservation en mémoire des prix partagés synchronisés par bar.
   static const Duration sharedPricesCacheTtl = Duration(minutes: 5);
+
+  /// API publique des taux de change BCE (sans clé API, repli hors-ligne inclus).
+  static const String exchangeRatesUrl =
+      'https://api.frankfurter.dev/v1/latest?base=EUR';
+
+  /// Durée de conservation locale des taux de change.
+  static const Duration exchangeRatesCacheTtl = Duration(hours: 24);
 
   /// Nom par défaut de la base Cloud Firestore.
   static const String defaultFirebaseDatabaseId = '(default)';

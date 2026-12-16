@@ -12,6 +12,8 @@ import '../../../core/utils/launcher.dart';
 import '../../bars/domain/bar.dart';
 import '../../bars/presentation/bars_controller.dart';
 import '../../location/location_service.dart';
+import '../../prices/data/exchange_rate_service.dart';
+import '../../prices/domain/currency.dart';
 import '../compass_math.dart';
 import '../compass_service.dart';
 import 'compass_dial_painter.dart';
@@ -29,6 +31,8 @@ class BarCompassView extends StatefulWidget {
     required this.onBarTap,
     required this.onPickOnMap,
     required this.isActive,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   static const Key dialPaintKey = Key('bar_compass_dial_paint');
@@ -42,6 +46,8 @@ class BarCompassView extends StatefulWidget {
   /// `true` uniquement lorsque l'onglet Boussole est affiché (évite d'activer
   /// les capteurs et les animations en arrière-plan).
   final bool isActive;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   State<BarCompassView> createState() => _BarCompassViewState();
@@ -383,6 +389,8 @@ class _BarCompassViewState extends State<BarCompassView>
                   isArrived: isArrived,
                   isOutsideZone: controller.isClosestOutsideZone,
                   radiusMeters: controller.radiusMeters,
+                  preferredCurrency: widget.preferredCurrency,
+                  exchangeRates: widget.exchangeRates,
                   onTap: () => widget.onBarTap(target),
                 ),
               ],
@@ -626,6 +634,8 @@ class _CompassTargetCard extends StatelessWidget {
     required this.isOutsideZone,
     required this.radiusMeters,
     required this.onTap,
+    this.preferredCurrency,
+    this.exchangeRates,
   });
 
   final NearbyBar nearby;
@@ -633,6 +643,8 @@ class _CompassTargetCard extends StatelessWidget {
   final bool isOutsideZone;
   final int radiusMeters;
   final VoidCallback onTap;
+  final AppCurrency? preferredCurrency;
+  final ExchangeRateStore? exchangeRates;
 
   @override
   Widget build(BuildContext context) {
@@ -713,7 +725,11 @@ class _CompassTargetCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        l10n.formatPriceHighlight(price),
+                        l10n.formatPriceHighlight(
+                          price,
+                          preferredCurrency: preferredCurrency,
+                          exchangeRates: exchangeRates,
+                        ),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: price.isUserPrice
                               ? theme.colorScheme.onSecondaryContainer

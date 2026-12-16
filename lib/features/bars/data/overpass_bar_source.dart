@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../prices/domain/currency.dart';
 import '../domain/bar.dart';
 import 'bar_data_source.dart';
 import 'osm_tag_parser.dart';
@@ -131,6 +132,8 @@ class OverpassBarSource implements BarDataSource {
       name: OsmTagParser.name(tags),
       category: category,
       position: position,
+      countryCode: OsmTagParser.countryCode(tags) ??
+          AppCurrency.inferSupportedCountryCode(position),
       address: OsmTagParser.address(tags),
       openingHours: OsmTagParser.openingHours(tags),
       happyHours: OsmTagParser.happyHours(tags),

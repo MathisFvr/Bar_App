@@ -37,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
       repository: widget.dependencies.barRepository,
       locationService: widget.dependencies.locationService,
       priceStore: widget.dependencies.priceStore,
+      exchangeRates: widget.dependencies.exchangeRates,
     );
     unawaited(_controller.start());
   }
@@ -53,6 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       nearby: nearby,
       priceStore: widget.dependencies.priceStore,
+      preferredCurrency: widget.dependencies.settingsStore.preferredCurrency,
+      exchangeRates: widget.dependencies.exchangeRates,
     );
   }
 
@@ -71,8 +74,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final isSettingsTab = _tabIndex == 3;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([
+        _controller,
+        widget.dependencies.settingsStore,
+        widget.dependencies.exchangeRates,
+      ]),
       builder: (context, _) {
+        final preferredCurrency =
+            widget.dependencies.settingsStore.preferredCurrency;
+        final exchangeRates = widget.dependencies.exchangeRates;
         return Scaffold(
           appBar: AppBar(
             title: Text(isSettingsTab ? l10n.settingsTitle : l10n.homeTitle),
@@ -121,11 +131,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       onBarTap: _openDetails,
                       onPickOnMap: _showMap,
                       onOpenCompass: _showCompass,
+                      preferredCurrency: preferredCurrency,
+                      exchangeRates: exchangeRates,
                     ),
                     BarMapView(
                       controller: _controller,
                       onBarTap: _openDetails,
                       tileProvider: widget.dependencies.tileProvider,
+                      preferredCurrency: preferredCurrency,
+                      exchangeRates: exchangeRates,
                     ),
                     BarCompassView(
                       controller: _controller,
@@ -134,6 +148,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       onBarTap: _openDetails,
                       onPickOnMap: _showMap,
                       isActive: _tabIndex == 2,
+                      preferredCurrency: preferredCurrency,
+                      exchangeRates: exchangeRates,
                     ),
                     SettingsView(
                       settingsStore: widget.dependencies.settingsStore,

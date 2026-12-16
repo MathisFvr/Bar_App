@@ -14,6 +14,15 @@ service cloud.firestore {
           'barId',
           'drink',
           'amount',
+          'currency',
+          'isHappyHour',
+          'recordedAt',
+          'authorId'
+        ])
+        && request.resource.data.keys().hasAll([
+          'barId',
+          'drink',
+          'amount',
           'isHappyHour',
           'recordedAt',
           'authorId'
@@ -32,10 +41,20 @@ service cloud.firestore {
           'coffee',
           'other'
         ]
+        && (!('currency' in request.resource.data)
+            || (request.resource.data.currency is string
+                && request.resource.data.currency.matches('^[A-Z]{3}$')))
         && (request.resource.data.amount is float
             || request.resource.data.amount is int)
         && request.resource.data.amount > 0
-        && request.resource.data.amount <= 500
+        && (
+          ((!('currency' in request.resource.data)
+              || request.resource.data.currency == 'EUR')
+            && request.resource.data.amount <= 500)
+          || ('currency' in request.resource.data
+            && request.resource.data.currency != 'EUR'
+            && request.resource.data.amount <= 250000)
+        )
         && request.resource.data.isHappyHour is bool
         && request.resource.data.recordedAt is timestamp
         && request.resource.data.authorId == request.auth.uid;

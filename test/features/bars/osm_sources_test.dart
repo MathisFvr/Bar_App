@@ -16,8 +16,13 @@ void main() {
     test('extracts name with language fallbacks', () {
       expect(OsmTagParser.name({'name': 'Le Zinc'}), 'Le Zinc');
       expect(OsmTagParser.name({'name:ga': 'An Pub'}), 'An Pub');
+      expect(OsmTagParser.name({'name:cs': 'U Fleků'}), 'U Fleků');
+      expect(OsmTagParser.name({'name:lv': 'Folkklubs ALA'}), 'Folkklubs ALA');
       expect(OsmTagParser.name({'brand': 'BrewDog'}), 'BrewDog');
       expect(OsmTagParser.name({}), OsmTagParser.unnamedBar);
+      expect(OsmTagParser.countryCode({'addr:country': 'cz'}), 'CZ');
+      expect(OsmTagParser.countryCode({'contact:country': 'LV'}), 'LV');
+      expect(OsmTagParser.countryCode({'addr:country': 'invalid'}), isNull);
     });
 
     test('extracts address from addr:* and contact:* tags', () {
@@ -72,14 +77,17 @@ void main() {
   });
 
   group('OverpassBarSource', () {
-    test('default config covers France, Ireland and the Czech Republic', () {
-      expect(AppConfig.supportedCountryCodes, ['FR', 'IE', 'CZ']);
+    test('default config covers France, Ireland, the Czech Republic and Latvia', () {
+      expect(AppConfig.supportedCountryCodes, ['FR', 'IE', 'CZ', 'LV']);
       final query = OverpassBarSource.buildQuery(
-        const LatLng(50.0755, 14.4378),
+        const LatLng(56.9496, 24.1052),
         1000,
         AppConfig.supportedCountryCodes,
       );
-      expect(query, contains('area["ISO3166-1"~"^(FR|IE|CZ)\$"]["admin_level"="2"]'));
+      expect(
+        query,
+        contains('area["ISO3166-1"~"^(FR|IE|CZ|LV)\$"]["admin_level"="2"]'),
+      );
     });
 
     test('buildQuery restricts results to France and Ireland', () {
@@ -215,24 +223,46 @@ void main() {
             'house_number': '77',
             'road': 'King Street North',
             'city': 'Dublin',
+            'country_code': 'ie',
           },
           'extratags': {
             'opening_hours': 'Mo-Su 12:00-23:30',
             'price:pint': '6.20 EUR',
           },
         },
+        {
+          'osm_type': 'node',
+          'osm_id': 1001,
+          'lat': '50.0755',
+          'lon': '14.4378',
+          'category': 'amenity',
+          'type': 'pub',
+          'name': 'Lokál',
+          'address': {
+            'city': 'Praha',
+            'country_code': 'cz',
+          },
+          'extratags': {
+            'price:pint': '65 CZK',
+          },
+        },
       ]);
       final bars = NominatimBarSource.parseResponse(body);
       expect(bars, isNotNull);
-      expect(bars!.single.id, 'node/999');
-      expect(bars.single.address, '77 King Street North, Dublin');
-      expect(bars.single.openingHours, 'Mo-Su 12:00-23:30');
-      expect(bars.single.osmPrices.single.value, '6.20 EUR');
+      expect(bars, hasLength(2));
+      expect(bars![0].id, 'node/999');
+      expect(bars[0].countryCode, 'IE');
+      expect(bars[0].address, '77 King Street North, Dublin');
+      expect(bars[0].openingHours, 'Mo-Su 12:00-23:30');
+      expect(bars[0].osmPrices.single.value, '6.20 EUR');
+      expect(bars[1].id, 'node/1001');
+      expect(bars[1].countryCode, 'CZ');
+      expect(bars[1].osmPrices.single.value, '65 CZK');
     });
 
     test('fetchNearby filters out bars outside radius and deduplicates', () async {
       final client = MockClient((request) async {
-        expect(request.url.queryParameters['countrycodes'], 'fr,ie,cz');
+        expect(request.url.queryParameters['countrycodes'], 'fr,ie,cz,lv');
         return http.Response(
           jsonEncode([
             {

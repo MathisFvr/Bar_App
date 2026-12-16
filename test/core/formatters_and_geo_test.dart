@@ -1,6 +1,7 @@
 import 'package:bar_app/core/config/app_config.dart';
 import 'package:bar_app/core/utils/formatters.dart';
 import 'package:bar_app/core/utils/geo.dart';
+import 'package:bar_app/features/prices/domain/currency.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -30,26 +31,87 @@ void main() {
       expect(formatEuro(7.25), '7,25 €');
     });
 
-    test('parseAmount accepts French and English formats and rejects invalid input', () {
+    test('formatPrice formats multiple currencies in French and English', () {
+      expect(formatPrice(65, currency: AppCurrency.czk), '65 Kč');
+      expect(
+        formatPrice(65.5, currency: AppCurrency.czk, decimalSeparator: ','),
+        '65,50 Kč',
+      );
+      expect(
+        formatPrice(
+          65,
+          currency: AppCurrency.czk,
+          decimalSeparator: '.',
+          preferPrefixSymbol: true,
+        ),
+        '65 Kč',
+      );
+      expect(
+        formatPrice(
+          5.5,
+          currency: AppCurrency.gbp,
+          decimalSeparator: '.',
+          preferPrefixSymbol: true,
+        ),
+        '£5.50',
+      );
+      expect(
+        formatPrice(18, currency: AppCurrency.pln),
+        '18 zł',
+      );
+      expect(
+        formatPrice(25, currency: AppCurrency.fromCode('RON')),
+        '25,00 RON',
+      );
+    });
+
+    test('parseAmount accepts French, English and foreign currency formats', () {
       expect(parseAmount('6,50'), 6.5);
       expect(parseAmount('6.5'), 6.5);
       expect(parseAmount(' 7 € '), 7.0);
+      expect(parseAmount('65 Kč'), 65.0);
+      expect(parseAmount('65 CZK'), 65.0);
+      expect(parseAmount('£5.20'), 5.2);
+      expect(parseAmount('18 zł'), 18.0);
       expect(parseAmount(''), isNull);
       expect(parseAmount('abc'), isNull);
+      expect(parseAmount('65 abc'), isNull);
       expect(parseAmount('-5'), isNull);
       expect(parseAmount('5.123'), isNull);
     });
 
-    test('extractFirstNumber parses free-form OSM price values', () {
+    test('extractFirstNumber and parseOsmPrice parse multi-currency OSM values', () {
       expect(extractFirstNumber('6.50 EUR'), 6.5);
       expect(extractFirstNumber('€5,80'), 5.8);
       expect(extractFirstNumber('approx 7€'), 7.0);
       expect(extractFirstNumber('free'), isNull);
+
+      final czkSymbol = parseOsmPrice('65,- Kč');
+      expect(czkSymbol?.amount, 65.0);
+      expect(czkSymbol?.currency, AppCurrency.czk);
+
+      final czkCode = parseOsmPrice('55 CZK');
+      expect(czkCode?.amount, 55.0);
+      expect(czkCode?.currency, AppCurrency.czk);
+
+      final fallback = parseOsmPrice('59', fallbackCurrency: AppCurrency.czk);
+      expect(fallback?.amount, 59.0);
+      expect(fallback?.currency, AppCurrency.czk);
+
+      final gbp = parseOsmPrice('£5.40');
+      expect(gbp?.amount, 5.4);
+      expect(gbp?.currency, AppCurrency.gbp);
+
+      final custom = parseOsmPrice('25 RON');
+      expect(custom?.amount, 25.0);
+      expect(custom?.currency.code, 'RON');
     });
 
-    test('normalizeSearchText folds case, accents, ligatures and apostrophes', () {
+    test('normalizeSearchText folds French, Czech and Latvian diacritics', () {
       expect(normalizeSearchText('  L’Étoile Café  '), "l'etoile cafe");
       expect(normalizeSearchText('Au Cœur de Bière'), 'au coeur de biere');
+      expect(normalizeSearchText('U Fleků Žižkov'), 'u fleku zizkov');
+      expect(normalizeSearchText('Āgenskalns Alus Darbnīca'), 'agenskalns alus darbnica');
       expect(normalizeSearchText('   '), '');
     });
   });

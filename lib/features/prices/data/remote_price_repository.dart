@@ -1,3 +1,4 @@
+import '../domain/currency.dart';
 import '../domain/user_price.dart';
 
 /// Dépôt distant de prix partagés entre utilisateurs (Firebase Firestore,
@@ -22,6 +23,7 @@ abstract interface class RemotePriceRepository {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     required bool isHappyHour,
     required DateTime recordedAt,
   });

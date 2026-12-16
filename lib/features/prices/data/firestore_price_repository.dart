@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_config.dart';
+import '../domain/currency.dart';
 import '../domain/user_price.dart';
 import 'firebase_auth_service.dart';
 import 'remote_price_repository.dart';
@@ -134,9 +135,11 @@ class FirestorePriceRepository implements RemotePriceRepository {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     required bool isHappyHour,
     required DateTime recordedAt,
   }) async {
+    final normalizedCurrency = AppCurrency.fromCode(currencyCode).code;
     FirebaseAuthSession session;
     try {
       session = await _auth.ensureSignedIn();
@@ -145,11 +148,13 @@ class FirestorePriceRepository implements RemotePriceRepository {
     }
 
     final uri = Uri.parse('$_documentsRoot/$_collection');
-    String buildBody(String uid) => jsonEncode({
+    String buildBody(String uid, {bool includeCurrency = true}) => jsonEncode({
           'fields': {
             'barId': {'stringValue': barId},
             'drink': {'stringValue': drink.storageKey},
             'amount': {'doubleValue': amount},
+            if (includeCurrency)
+              'currency': {'stringValue': normalizedCurrency},
             'isHappyHour': {'booleanValue': isHappyHour},
             'recordedAt': {
               'timestampValue': recordedAt.toUtc().toIso8601String(),
@@ -173,6 +178,19 @@ class FirestorePriceRepository implements RemotePriceRepository {
       response = await _sendPost(
         uri,
         buildBody(session.userId),
+        idToken: session.idToken,
+      );
+    }
+
+    // Compatibilité descendante : si la base Firestore utilise encore les
+    // anciennes règles sans champ `currency`, on retente sans ce champ pour
+    // les prix en EUR (jamais pour une devise étrangère afin d'éviter toute
+    // confusion de devise).
+    if (response.statusCode == 403 &&
+        normalizedCurrency == AppCurrency.eur.code) {
+      response = await _sendPost(
+        uri,
+        buildBody(session.userId, includeCurrency: false),
         idToken: session.idToken,
       );
     }
@@ -312,6 +330,10 @@ class FirestorePriceRepository implements RemotePriceRepository {
     final barId = _stringField(fields['barId']);
     final drinkKey = _stringField(fields['drink']);
     final amount = _doubleField(fields['amount']);
+    final currencyCode =
+        AppCurrency.normalizeCode(_stringField(fields['currency'])) ??
+            AppCurrency.defaultCode;
+    final currency = AppCurrency.fromCode(currencyCode);
     final recordedAt = _timestampField(fields['recordedAt']);
     final isHappyHour = _boolField(fields['isHappyHour']) ?? false;
     final authorId = _stringField(fields['authorId']);
@@ -320,7 +342,7 @@ class FirestorePriceRepository implements RemotePriceRepository {
         barId.isEmpty ||
         amount == null ||
         amount <= 0 ||
-        amount > 500 ||
+        amount > currency.maxPriceAmount ||
         recordedAt == null) {
       return null;
     }
@@ -330,6 +352,7 @@ class FirestorePriceRepository implements RemotePriceRepository {
       barId: barId,
       drink: DrinkType.fromStorage(drinkKey),
       amount: amount,
+      currencyCode: currency.code,
       recordedAt: recordedAt,
       isHappyHour: isHappyHour,
       authorId: authorId,

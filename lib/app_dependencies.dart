@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 
@@ -7,6 +9,7 @@ import 'features/bars/data/nominatim_bar_source.dart';
 import 'features/bars/data/overpass_bar_source.dart';
 import 'features/compass/compass_service.dart';
 import 'features/location/location_service.dart';
+import 'features/prices/data/exchange_rate_service.dart';
 import 'features/prices/data/firebase_auth_service.dart';
 import 'features/prices/data/firestore_price_repository.dart';
 import 'features/prices/data/remote_price_repository.dart';
@@ -25,14 +28,17 @@ class AppDependencies {
     required this.locationService,
     required this.priceStore,
     AppSettingsStore? settingsStore,
+    ExchangeRateStore? exchangeRates,
     this.compassService = const PlatformCompassService(),
     this.tileProvider,
-  }) : settingsStore = settingsStore ?? AppSettingsStore(InMemoryStorage());
+  })  : settingsStore = settingsStore ?? AppSettingsStore(InMemoryStorage()),
+        exchangeRates = exchangeRates ?? ExchangeRateStore(InMemoryStorage());
 
   final BarRepository barRepository;
   final LocationService locationService;
   final UserPriceStore priceStore;
   final AppSettingsStore settingsStore;
+  final ExchangeRateStore exchangeRates;
   final CompassService compassService;
   final TileProvider? tileProvider;
 
@@ -53,6 +59,7 @@ class AppDependencies {
         : null;
     final priceStore = UserPriceStore(storage, remote: remotePrices);
     final settingsStore = AppSettingsStore(storage);
+    final exchangeRates = ExchangeRateStore(storage, client: client);
     final barRepository = BarRepository(
       primary: OverpassBarSource(client: client),
       quick: NominatimBarSource(client: client),
@@ -62,13 +69,16 @@ class AppDependencies {
       priceStore.load(),
       barRepository.loadCache(),
       settingsStore.load(),
+      exchangeRates.load(),
     ]);
+    unawaited(exchangeRates.refreshIfStale());
 
     return AppDependencies(
       barRepository: barRepository,
       locationService: const GeolocatorLocationService(),
       priceStore: priceStore,
       settingsStore: settingsStore,
+      exchangeRates: exchangeRates,
     );
   }
 }

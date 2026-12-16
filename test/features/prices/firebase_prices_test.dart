@@ -330,6 +330,7 @@ void main() {
           expect(fields['barId']['stringValue'], 'node/42');
           expect(fields['drink']['stringValue'], 'pint');
           expect(fields['amount']['doubleValue'], 6.0);
+          expect(fields['currency']['stringValue'], 'EUR');
           expect(fields['isHappyHour']['booleanValue'], isTrue);
           expect(fields['authorId']['stringValue'], 'uid-me');
           return http.Response(
@@ -370,12 +371,123 @@ void main() {
       );
       expect(addCalls, 2);
       expect(created.id, 'doc-99');
+      expect(created.currencyCode, 'EUR');
       expect(created.isShared, isTrue);
       expect(created.isHappyHour, isTrue);
       expect(created.authorId, 'uid-me');
 
       await repo.deletePrice('doc-99');
       expect(deleteCalls, 1);
+    });
+
+    test('publishes and parses foreign currency prices (CZK) above 500 units', () async {
+      final storage = InMemoryStorage()
+        ..values[FirebaseAuthService.storageKey] = jsonEncode({
+          'userId': 'uid-cz',
+          'refreshToken': 'ref-cz',
+          'idToken': 'valid-token',
+          'expiresAt': DateTime.utc(2026, 12, 16, 12, 0).toIso8601String(),
+        });
+
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final fields = body['fields'] as Map<String, dynamic>;
+        expect(fields['amount']['doubleValue'], 750.0);
+        expect(fields['currency']['stringValue'], 'CZK');
+        return http.Response(
+          jsonEncode({
+            'name': 'projects/demo/databases/(default)/documents/prices/doc-cz',
+            'fields': fields,
+          }),
+          200,
+        );
+      });
+
+      final repo = FirestorePriceRepository(
+        client: client,
+        auth: FirebaseAuthService(
+          client: client,
+          storage: storage,
+          apiKey: 'api-key',
+          clock: () => DateTime.utc(2026, 12, 16, 10, 0),
+        ),
+        projectId: 'demo',
+      );
+      await repo.init();
+
+      final created = await repo.addPrice(
+        barId: 'node/prague',
+        drink: DrinkType.cocktail,
+        amount: 750.0,
+        currencyCode: 'CZK',
+        isHappyHour: false,
+        recordedAt: DateTime.utc(2026, 12, 16, 10, 5),
+      );
+      expect(created.amount, 750.0);
+      expect(created.currencyCode, 'CZK');
+    });
+
+    test('falls back cleanly on HTTP 403 for EUR when legacy Firestore rules omit currency', () async {
+      var attempts = 0;
+      final storage = InMemoryStorage()
+        ..values[FirebaseAuthService.storageKey] = jsonEncode({
+          'userId': 'uid-legacy',
+          'refreshToken': 'ref-legacy',
+          'idToken': 'valid-token',
+          'expiresAt': DateTime.utc(2026, 12, 16, 12, 0).toIso8601String(),
+        });
+
+      final client = MockClient((request) async {
+        attempts++;
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final fields = body['fields'] as Map<String, dynamic>;
+        if (fields.containsKey('currency')) {
+          return http.Response('Permission denied', 403);
+        }
+        return http.Response(
+          jsonEncode({
+            'name': 'projects/demo/databases/(default)/documents/prices/doc-old',
+            'fields': fields,
+          }),
+          200,
+        );
+      });
+
+      final repo = FirestorePriceRepository(
+        client: client,
+        auth: FirebaseAuthService(
+          client: client,
+          storage: storage,
+          apiKey: 'api-key',
+          clock: () => DateTime.utc(2026, 12, 16, 10, 0),
+        ),
+        projectId: 'demo',
+      );
+      await repo.init();
+
+      final created = await repo.addPrice(
+        barId: 'node/paris',
+        drink: DrinkType.pint,
+        amount: 6.5,
+        currencyCode: 'EUR',
+        isHappyHour: false,
+        recordedAt: DateTime.utc(2026, 12, 16, 10, 5),
+      );
+      expect(attempts, 2);
+      expect(created.currencyCode, 'EUR');
+
+      // Foreign currency must NOT silently strip `currency` on 403.
+      await expectLater(
+        () => repo.addPrice(
+          barId: 'node/prague',
+          drink: DrinkType.pint,
+          amount: 65,
+          currencyCode: 'CZK',
+          isHappyHour: false,
+          recordedAt: DateTime.utc(2026, 12, 16, 10, 6),
+        ),
+        throwsA(isA<RemotePriceException>()),
+      );
     });
 
     test('throws RemotePriceException on HTTP 500', () async {

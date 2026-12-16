@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/app_localizations.dart';
+import '../../prices/domain/currency.dart';
 import '../app_settings_store.dart';
 
-/// Menu paramètres : choix du thème (clair, foncé, système) et de la langue.
+/// Menu paramètres : choix du thème (clair, foncé, système), de la langue et de
+/// la devise d'affichage.
 class SettingsView extends StatelessWidget {
   const SettingsView({
     super.key,
@@ -14,9 +16,13 @@ class SettingsView extends StatelessWidget {
   });
 
   static const Key themeSegmentedButtonKey = Key('settings_theme_selector');
+  static const Key localCurrencyOptionKey = Key('settings_currency_auto');
 
   static Key languageOptionKey(AppLanguage language) =>
       Key('settings_language_${language.code}');
+
+  static Key currencyOptionKey(AppCurrency currency) =>
+      Key('settings_currency_${currency.code}');
 
   final AppSettingsStore settingsStore;
   final VoidCallback? onShowAbout;
@@ -31,6 +37,7 @@ class SettingsView extends StatelessWidget {
       builder: (context, _) {
         final currentThemeMode = settingsStore.themeMode;
         final currentLanguage = settingsStore.language;
+        final currentCurrency = settingsStore.preferredCurrency;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -173,6 +180,84 @@ class SettingsView extends StatelessWidget {
                     ),
                   ],
                 ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            _SectionHeader(
+              icon: Icons.currency_exchange,
+              title: l10n.currencySectionTitle,
+            ),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.payments_outlined,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.currencyTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                l10n.currencyModeDescription(currentCurrency),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          key: localCurrencyOptionKey,
+                          label: Text(l10n.localCurrencyChipLabel),
+                          selected: currentCurrency == null,
+                          onSelected: (_) => unawaited(
+                            settingsStore.setPreferredCurrency(null),
+                          ),
+                        ),
+                        for (final currency
+                            in AppCurrency.selectableCurrencies)
+                          ChoiceChip(
+                            key: currencyOptionKey(currency),
+                            label: Text(l10n.currencyChipLabel(currency)),
+                            selected: currentCurrency?.code == currency.code,
+                            onSelected: (_) => unawaited(
+                              settingsStore.setPreferredCurrency(currency),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (currentCurrency != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.convertedCurrencyNote,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
             if (onShowAbout != null) ...[

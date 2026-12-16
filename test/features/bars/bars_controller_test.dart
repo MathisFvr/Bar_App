@@ -5,6 +5,7 @@ import 'package:bar_app/features/bars/presentation/bars_controller.dart';
 import 'package:bar_app/features/location/location_service.dart';
 import 'package:bar_app/features/prices/data/remote_price_repository.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
+import 'package:bar_app/features/prices/domain/currency.dart';
 import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -36,6 +37,7 @@ class _StubRemotePrices implements RemotePriceRepository {
     required String barId,
     required DrinkType drink,
     required double amount,
+    String currencyCode = AppCurrency.defaultCode,
     required bool isHappyHour,
     required DateTime recordedAt,
   }) async {
@@ -44,6 +46,7 @@ class _StubRemotePrices implements RemotePriceRepository {
       barId: barId,
       drink: drink,
       amount: amount,
+      currencyCode: currencyCode,
       recordedAt: recordedAt,
       isHappyHour: isHappyHour,
       authorId: currentUserId,
@@ -432,5 +435,49 @@ void main() {
     expect(controller.locationIssue, LocationIssue.permissionDenied);
     expect(controller.status, SearchStatus.idle);
     expect(controller.bars, isEmpty);
+  });
+
+  test('sorts bars across currencies by normalized EUR value', () async {
+    const prague = LatLng(50.0755, 14.4378);
+    final mixedBars = [
+      const Bar(
+        id: 'node/eur-expensive',
+        name: 'Tourist Bar',
+        category: BarCategory.bar,
+        position: LatLng(50.0756, 14.4378),
+        osmPrices: [OsmPrice(label: 'Pinte', value: '5.00 EUR')], // ~125 CZK
+      ),
+      const Bar(
+        id: 'node/czk-cheap',
+        name: 'Local Pivnice',
+        category: BarCategory.pub,
+        position: LatLng(50.0765, 14.4378),
+        osmPrices: [OsmPrice(label: 'Pinte', value: '65 CZK')], // ~2.60 EUR
+      ),
+      const Bar(
+        id: 'node/czk-mid',
+        name: 'Craft Pub',
+        category: BarCategory.pub,
+        position: LatLng(50.0770, 14.4378),
+        osmPrices: [OsmPrice(label: 'Pinte', value: '95 Kč')], // ~3.80 EUR
+      ),
+    ];
+
+    final priceStore = UserPriceStore(InMemoryStorage());
+    await priceStore.load();
+    final controller = BarsController(
+      repository: BarRepository(primary: _StubBarSource(mixedBars)),
+      locationService: _StubLocationService(const LocationFound(prague)),
+      priceStore: priceStore,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.start();
+    controller.setSortMode(SortMode.price);
+
+    expect(
+      controller.bars.map((b) => b.bar.id),
+      ['node/czk-cheap', 'node/czk-mid', 'node/eur-expensive'],
+    );
   });
 }

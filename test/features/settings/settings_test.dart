@@ -9,6 +9,7 @@ import 'package:bar_app/features/compass/presentation/bar_compass_view.dart';
 import 'package:bar_app/features/compass/presentation/compass_dial_painter.dart';
 import 'package:bar_app/features/location/location_service.dart';
 import 'package:bar_app/features/prices/data/user_price_store.dart';
+import 'package:bar_app/features/prices/domain/currency.dart';
 import 'package:bar_app/features/prices/domain/price_highlight.dart';
 import 'package:bar_app/features/prices/domain/user_price.dart';
 import 'package:bar_app/features/settings/app_settings_store.dart';
@@ -82,6 +83,7 @@ void main() {
       expect(store.themeMode, ThemeMode.system);
       expect(store.language, AppLanguage.fr);
       expect(store.locale, const Locale('fr'));
+      expect(store.preferredCurrency, isNull);
 
       var notifications = 0;
       store.addListener(() => notifications++);
@@ -89,25 +91,31 @@ void main() {
       // Setting identical value does not notify.
       await store.setThemeMode(ThemeMode.system);
       await store.setLanguage(AppLanguage.fr);
+      await store.setPreferredCurrency(null);
       expect(notifications, 0);
 
       await store.setThemeMode(ThemeMode.dark);
       await store.setLanguage(AppLanguage.en);
-      expect(notifications, 2);
+      await store.setPreferredCurrency(AppCurrency.czk);
+      expect(notifications, 3);
       expect(store.themeMode, ThemeMode.dark);
       expect(store.language, AppLanguage.en);
       expect(store.locale, const Locale('en'));
+      expect(store.preferredCurrency, AppCurrency.czk);
 
       // Reload in a fresh store using the same storage.
       final reloaded = AppSettingsStore(storage);
       await reloaded.load();
       expect(reloaded.themeMode, ThemeMode.dark);
       expect(reloaded.language, AppLanguage.en);
+      expect(reloaded.preferredCurrency, AppCurrency.czk);
 
       await reloaded.setThemeMode(ThemeMode.light);
+      await reloaded.setPreferredCurrency(null);
       final reloadedLight = AppSettingsStore(storage);
       await reloadedLight.load();
       expect(reloadedLight.themeMode, ThemeMode.light);
+      expect(reloadedLight.preferredCurrency, isNull);
     });
 
     test('falls back cleanly on unknown values or storage errors', () async {
@@ -155,6 +163,30 @@ void main() {
       );
       expect(fr.formatPriceHighlight(osmHighlight), 'Bière 5,00 €');
       expect(en.formatPriceHighlight(osmHighlight), 'Beer €5.00');
+
+      const czkHighlight = PriceHighlight(
+        label: 'Pinte',
+        amount: 65,
+        currencyCode: 'CZK',
+        isUserPrice: true,
+        drink: DrinkType.pint,
+      );
+      expect(fr.formatPriceHighlight(czkHighlight), 'Pinte 65 Kč');
+      expect(en.formatPriceHighlight(czkHighlight), 'Pint 65 Kč');
+      expect(
+        fr.formatPriceHighlight(
+          czkHighlight,
+          preferredCurrency: AppCurrency.eur,
+        ),
+        'Pinte ≈ 2,60 €',
+      );
+      expect(
+        en.formatPriceHighlight(
+          czkHighlight,
+          preferredCurrency: AppCurrency.eur,
+        ),
+        'Pint ≈ €2.60',
+      );
 
       expect(fr.categoryLabel(BarCategory.biergarten), 'Biergarten');
       expect(en.categoryLabel(BarCategory.biergarten), 'Beer garden');
@@ -324,6 +356,83 @@ void main() {
         expect(find.text('Light'), findsOneWidget);
         expect(find.text('Dark'), findsOneWidget);
         expect(find.text('System'), findsOneWidget);
+        expect(find.text('Currency'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'switches display currency live to convert CZK bar prices to EUR and back to local',
+      (tester) async {
+        const prague = LatLng(50.0755, 14.4378);
+        final storage = InMemoryStorage();
+        final priceStore = UserPriceStore(storage);
+        final settingsStore = AppSettingsStore(storage);
+        await Future.wait([priceStore.load(), settingsStore.load()]);
+
+        final dependencies = AppDependencies(
+          barRepository: BarRepository(
+            primary: _FakeBarSource(const [
+              Bar(
+                id: 'node/cz-1',
+                name: 'U Fleků',
+                category: BarCategory.pub,
+                position: prague,
+                countryCode: 'CZ',
+                osmPrices: [OsmPrice(label: 'Pinte', value: '65 Kč')],
+              ),
+            ]),
+          ),
+          locationService: _FakeLocationService(const LocationFound(prague)),
+          priceStore: priceStore,
+          settingsStore: settingsStore,
+          compassService: const _SilentCompassService(),
+          tileProvider: _TestTileProvider(),
+        );
+
+        await tester.pumpWidget(BarApp(dependencies: dependencies));
+        await tester.pumpAndSettle();
+
+        // Local mode (default): shows CZK directly.
+        expect(find.text('Pinte 65 Kč'), findsOneWidget);
+
+        // Switch preferred display currency to EUR in Settings.
+        await tester.tap(find.text('Paramètres'));
+        await tester.pumpAndSettle();
+        final settingsList = find.descendant(
+          of: find.byType(SettingsView),
+          matching: find.byType(ListView),
+        );
+        await tester.drag(settingsList, const Offset(0, -300));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(SettingsView.currencyOptionKey(AppCurrency.eur)),
+        );
+        await tester.pumpAndSettle();
+        expect(dependencies.settingsStore.preferredCurrency, AppCurrency.eur);
+
+        // Back to List: CZK price is now shown converted to EUR.
+        await tester.tap(find.text('Liste'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pinte ≈ 2,60 €'), findsOneWidget);
+
+        // Details sheet shows both original CZK price and EUR estimate.
+        await tester.tap(find.text('U Fleků'));
+        await tester.pumpAndSettle();
+        expect(find.text('65 Kč'), findsOneWidget);
+        expect(find.text('≈ 2,60 €'), findsOneWidget);
+
+        // Dismiss sheet and switch back to local currency in Settings.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Paramètres'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(SettingsView.localCurrencyOptionKey));
+        await tester.pumpAndSettle();
+        expect(dependencies.settingsStore.preferredCurrency, isNull);
+
+        await tester.tap(find.text('Liste'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pinte 65 Kč'), findsOneWidget);
       },
     );
   });

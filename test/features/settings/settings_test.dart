@@ -306,7 +306,8 @@ void main() {
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Compass'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
 
         final dialPaint = tester.widget<CustomPaint>(
           find.byKey(BarCompassView.dialPaintKey),

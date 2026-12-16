@@ -9,7 +9,7 @@ Android mobile app (Flutter) to find the nearest bars, pubs, and beer gardens ac
 - **Four-tab interface**:
   - **List**: organized into two sections — **Closest bar** (automatically searched regardless of distance, even outside the chosen radius) and **other bars in the area**, sortable by **Distance** or **Price** (normalized across currencies), with selectable search radius (`500 m`, `1 km`, `2 km`, `5 km`, `10 km`) and an accent-insensitive local search bar.
   - **Interactive Map** (OpenStreetMap): highlights the closest bar, displays price badges, and includes a *"Search this area"* action.
-  - **Compass**: Sea of Thieves-style compass pointing to the closest bar, with live GPS updates and erratic needle agitation once you are within `10 m`.
+  - **Compass**: Sea of Thieves-style compass pointing to the closest bar, with live GPS updates and progressive needle agitation starting at `50 m` (stepping up every `10 m`) until full frenzy within `10 m`.
   - **Settings**: light / dark / system theme, French / English interface language, and display currency preference.
 - **Foreign currency support**:
   - Automatically detects each bar's local currency (e.g., `CZK / Kč` in the Czech Republic, `EUR / €` in France, Ireland, and Latvia) and parses currency symbols/ISO codes from OpenStreetMap tags.

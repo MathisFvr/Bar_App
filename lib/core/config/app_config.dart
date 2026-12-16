@@ -64,8 +64,16 @@ abstract final class AppConfig {
   /// Position utilisée tant que la localisation n'est pas disponible.
   static const LatLng defaultCenter = LatLng(48.8566, 2.3522); // Paris
 
-  /// Distance (en mètres) en dessous de laquelle la boussole s'agite façon
-  /// Sea of Thieves pour signaler que le bar est juste à côté.
+  /// Distance (en mètres) à partir de laquelle la boussole commence à s'agiter
+  /// légèrement avant de monter en intensité par paliers jusqu'à l'arrivée.
+  static const double compassAgitationStartMeters = 50.0;
+
+  /// Pas de distance (en mètres) entre chaque palier d'agitation de la boussole
+  /// (50 m → 40 m → 30 m → 20 m → < 10 m).
+  static const double compassAgitationStepMeters = 10.0;
+
+  /// Distance (en mètres) en dessous de laquelle la boussole s'affole
+  /// complètement façon Sea of Thieves pour signaler que le bar est juste là.
   static const double compassArrivalRadiusMeters = 10.0;
 
   /// Durée de conservation du cache des bars (mémoire + stockage local).

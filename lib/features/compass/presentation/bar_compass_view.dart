@@ -20,8 +20,10 @@ import 'compass_dial_painter.dart';
 
 /// Vue boussole pointant vers le bar le plus proche.
 ///
-/// À moins de 10 m ([AppConfig.compassArrivalRadiusMeters]), l'aiguille
-/// s'agite de façon erratique comme dans Sea of Thieves.
+/// À partir de 50 m ([AppConfig.compassAgitationStartMeters]), l'aiguille
+/// commence à s'agiter légèrement puis monte en intensité tous les 10 m
+/// ([AppConfig.compassAgitationStepMeters]), jusqu'à s'affoler complètement
+/// façon Sea of Thieves à moins de 10 m ([AppConfig.compassArrivalRadiusMeters]).
 class BarCompassView extends StatefulWidget {
   const BarCompassView({
     super.key,
@@ -63,7 +65,7 @@ class _BarCompassViewState extends State<BarCompassView>
 
   double? _deviceHeadingDegrees;
   bool _sensorUnavailable = false;
-  bool _wasArrived = false;
+  int _lastAgitationStage = -1;
 
   double _needleFromDegrees = 0;
   double _needleToDegrees = 0;
@@ -105,7 +107,7 @@ class _BarCompassViewState extends State<BarCompassView>
         _stopSensors();
         _agitationController.stop();
         _smoothController.stop();
-        _wasArrived = false;
+        _lastAgitationStage = -1;
       }
     } else if (oldWidget.compassService != widget.compassService ||
         oldWidget.locationService != widget.locationService) {
@@ -201,24 +203,28 @@ class _BarCompassViewState extends State<BarCompassView>
     final target = widget.controller.compassTarget;
     if (target == null) {
       _agitationController.stop();
-      _wasArrived = false;
+      _lastAgitationStage = -1;
       return;
     }
 
+    final agitationStage = compassAgitationStage(target.distanceMeters);
     final isArrived = isWithinCompassArrival(target.distanceMeters);
-    if (widget.isActive && isArrived) {
+    if (widget.isActive && agitationStage > 0) {
       if (!_agitationController.isAnimating) {
         _agitationController.repeat();
       }
-      if (!_wasArrived) {
-        _wasArrived = true;
+      if (isArrived && _lastAgitationStage < compassMaxAgitationStage) {
         unawaited(HapticFeedback.mediumImpact());
+      } else if (_lastAgitationStage >= 0 &&
+          agitationStage > _lastAgitationStage) {
+        unawaited(HapticFeedback.selectionClick());
       }
+      _lastAgitationStage = agitationStage;
     } else {
       if (_agitationController.isAnimating) {
         _agitationController.stop();
       }
-      _wasArrived = false;
+      _lastAgitationStage = widget.isActive ? 0 : -1;
     }
 
     final origin = widget.controller.compassOrigin;
@@ -270,6 +276,8 @@ class _BarCompassViewState extends State<BarCompassView>
     final origin = controller.compassOrigin;
     final bearing = bearingDegrees(origin, target.bar.position);
     final distanceMeters = target.distanceMeters;
+    final agitationStage = compassAgitationStage(distanceMeters);
+    final agitationIntensity = compassAgitationIntensity(distanceMeters);
     final isArrived = isWithinCompassArrival(distanceMeters);
     final hasHeading = _deviceHeadingDegrees != null;
     final relativeAngle = relativeBearingDegrees(
@@ -315,13 +323,17 @@ class _BarCompassViewState extends State<BarCompassView>
                       builder: (context, _) {
                         final cycle = _agitationController.value;
                         final roseRad = degreesToRadians(_currentRoseDegrees());
-                        final needleRad = isArrived
-                            ? agitatedNeedleAngleRadians(cycle)
-                            : degreesToRadians(_currentNeedleDegrees());
-                        final jitter = isArrived
-                            ? agitatedJitterOffset(cycle)
-                            : Offset.zero;
-                        final pulse = isArrived ? agitatedPulse(cycle) : 0.0;
+                        final baseNeedleRad =
+                            degreesToRadians(_currentNeedleDegrees());
+                        final needleRad = compassNeedleAngleRadians(
+                          baseAngleRadians: baseNeedleRad,
+                          cycleProgress: cycle,
+                          distanceMeters: distanceMeters,
+                        );
+                        final jitter =
+                            compassJitterOffset(cycle, agitationIntensity);
+                        final pulse =
+                            compassAgitationPulse(cycle, agitationStage);
 
                         return Transform.translate(
                           offset: jitter,
@@ -334,7 +346,7 @@ class _BarCompassViewState extends State<BarCompassView>
                                 painter: CompassDialPainter(
                                   roseAngleRadians: roseRad,
                                   needleAngleRadians: needleRad,
-                                  isAgitated: isArrived,
+                                  agitationIntensity: agitationIntensity,
                                   isAligned: isAligned,
                                   agitationPulse: pulse,
                                   colorScheme: theme.colorScheme,
@@ -352,9 +364,11 @@ class _BarCompassViewState extends State<BarCompassView>
                       l10n.formatCompassDistance(distanceMeters),
                       style: theme.textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w800,
-                        color: isArrived
-                            ? const Color(0xFFD98200)
-                            : theme.colorScheme.primary,
+                        color: Color.lerp(
+                          theme.colorScheme.primary,
+                          const Color(0xFFD98200),
+                          agitationIntensity,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),

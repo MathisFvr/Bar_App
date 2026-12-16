@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Dessine le cadran de boussole d'inspiration nautique / Sea of Thieves :
 /// couronne en laiton, rose des vents orientée sur le Nord réel, aiguille
-/// facettée pointant vers le bar le plus proche et halo doré en mode agité.
+/// facettée pointant vers le bar le plus proche et halo doré progressif à
+/// l'approche (50 m → 10 m) jusqu'à l'affolement complet (< 10 m).
 class CompassDialPainter extends CustomPainter {
   const CompassDialPainter({
     required this.roseAngleRadians,
     required this.needleAngleRadians,
-    required this.isAgitated,
+    required this.agitationIntensity,
     required this.isAligned,
     required this.agitationPulse,
     required this.colorScheme,
@@ -36,10 +37,18 @@ class CompassDialPainter extends CustomPainter {
   /// Rotation de l'aiguille cible (en radians, `0` = tout droit vers le haut).
   final double needleAngleRadians;
 
-  /// `true` lorsque le bar est à moins de 10 m (mode agité façon Sea of Thieves).
-  final bool isAgitated;
+  /// Intensité d'agitation normalisée dans `[0.0, 1.0]` :
+  /// `0.0` au-delà de 50 m, paliers progressifs tous les 10 m (`0.2` → `0.8`),
+  /// puis `1.0` en mode affolement complet (< 10 m).
+  final double agitationIntensity;
 
-  /// `true` lorsque l'utilisateur fait face au bar (en mode normal).
+  /// `true` dès que la boussole commence à s'agiter (≤ 50 m).
+  bool get isAgitated => agitationIntensity > 0;
+
+  /// `true` lorsque la boussole s'affole complètement (< 10 m).
+  bool get isFullyAgitated => agitationIntensity >= 1.0;
+
+  /// `true` lorsque l'utilisateur fait face au bar (avant l'arrivée).
   final bool isAligned;
 
   /// Pulsation `[0, 1]` pour le halo doré en mode agité.
@@ -65,14 +74,19 @@ class CompassDialPainter extends CustomPainter {
     final outerRadius = math.min(size.width, size.height) / 2 - 14;
     if (outerRadius <= 0) return;
 
-    // 1. Halo doré pulsant lorsqu'on est à moins de 10 m.
-    if (isAgitated) {
-      final glowRadius = outerRadius + 10 + 8 * agitationPulse;
+    final agitation = agitationIntensity.clamp(0.0, 1.0);
+
+    // 1. Halo doré pulsant, montant progressivement en puissance de 50 m à < 10 m.
+    if (agitation > 0) {
+      final glowRadius =
+          outerRadius + (4 + 6 * agitation) + (8 * agitation) * agitationPulse;
       final glowPaint = Paint()
         ..shader = RadialGradient(
           colors: [
-            _goldGlow.withValues(alpha: 0.34 + 0.16 * agitationPulse),
-            _goldGlow.withValues(alpha: 0.12),
+            _goldGlow.withValues(
+              alpha: (0.34 + 0.16 * agitationPulse) * agitation,
+            ),
+            _goldGlow.withValues(alpha: 0.12 * agitation),
             _goldGlow.withValues(alpha: 0.0),
           ],
           stops: const [0.55, 0.82, 1.0],
@@ -81,20 +95,27 @@ class CompassDialPainter extends CustomPainter {
 
       final ringPaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..color = _goldGlow.withValues(alpha: 0.25 + 0.45 * (1 - agitationPulse));
-      canvas.drawCircle(center, outerRadius + 5 + 9 * agitationPulse, ringPaint);
+        ..strokeWidth = 1.0 + 1.2 * agitation
+        ..color = _goldGlow.withValues(
+          alpha: (0.25 + 0.45 * (1 - agitationPulse)) * agitation,
+        );
+      canvas.drawCircle(
+        center,
+        outerRadius + (2 + 3 * agitation) + (9 * agitation) * agitationPulse,
+        ringPaint,
+      );
     }
 
-    // 2. Couronne extérieure en laiton / or.
+    // 2. Couronne extérieure en laiton s'illuminant vers l'or à l'approche.
     final bezelRect = Rect.fromCircle(center: center, radius: outerRadius);
+    final bezelHighlight = Color.lerp(_brassLight, _goldBright, agitation)!;
+    final bezelMid = Color.lerp(_brassMid, _goldGlow, agitation)!;
+    final bezelShadow = Color.lerp(_brassDark, _brassMid, agitation)!;
     final bezelPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: isAgitated
-            ? const [_goldBright, _goldGlow, _brassMid, _goldBright]
-            : const [_brassLight, _brassMid, _brassDark, _brassLight],
+        colors: [bezelHighlight, bezelMid, bezelShadow, bezelHighlight],
       ).createShader(bezelRect);
     canvas.drawCircle(center, outerRadius, bezelPaint);
 
@@ -137,10 +158,10 @@ class CompassDialPainter extends CustomPainter {
     _drawRotatingRose(canvas, center, dialRadius, isDark);
 
     // 5. Repère fixe en haut du cadran (ligne de foi).
-    _drawLubberMarker(canvas, center, outerRadius);
+    _drawLubberMarker(canvas, center, outerRadius, agitation);
 
     // 6. Aiguille pointant vers le bar le plus proche.
-    _drawTargetNeedle(canvas, center, dialRadius, isDark);
+    _drawTargetNeedle(canvas, center, dialRadius, isDark, agitation);
   }
 
   void _drawRotatingRose(
@@ -272,7 +293,12 @@ class CompassDialPainter extends CustomPainter {
     }
   }
 
-  void _drawLubberMarker(Canvas canvas, Offset center, double outerRadius) {
+  void _drawLubberMarker(
+    Canvas canvas,
+    Offset center,
+    double outerRadius,
+    double agitation,
+  ) {
     final tipY = center.dy - outerRadius + 10;
     final baseY = center.dy - outerRadius - 3;
     final marker = Path()
@@ -281,11 +307,8 @@ class CompassDialPainter extends CustomPainter {
       ..lineTo(center.dx + 7, baseY)
       ..close();
 
-    final color = isAgitated
-        ? _goldGlow
-        : isAligned
-            ? colorScheme.primary
-            : _brassLight;
+    final baseColor = isAligned ? colorScheme.primary : _brassLight;
+    final color = Color.lerp(baseColor, _goldGlow, agitation)!;
 
     canvas.drawPath(marker, Paint()..color = color);
     canvas.drawPath(
@@ -302,6 +325,7 @@ class CompassDialPainter extends CustomPainter {
     Offset center,
     double dialRadius,
     bool isDark,
+    double agitation,
   ) {
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -321,14 +345,12 @@ class CompassDialPainter extends CustomPainter {
     canvas.drawShadow(fullNeedle, Colors.black.withValues(alpha: 0.45), 4, false);
 
     // Pointe avant facettée (pointe vers le bar).
-    final headBright = isAgitated
-        ? _goldBright
-        : isAligned
-            ? _goldLightFor(colorScheme)
-            : colorScheme.primary;
-    final headDeep = isAgitated
-        ? const Color(0xFFFF8F00)
-        : Color.lerp(headBright, Colors.black, 0.25)!;
+    final baseHeadBright =
+        isAligned ? _goldLightFor(colorScheme) : colorScheme.primary;
+    final baseHeadDeep = Color.lerp(baseHeadBright, Colors.black, 0.25)!;
+    final headBright = Color.lerp(baseHeadBright, _goldBright, agitation)!;
+    final headDeep =
+        Color.lerp(baseHeadDeep, const Color(0xFFFF8F00), agitation)!;
 
     final leftHead = Path()
       ..moveTo(0, -tipLength)
@@ -362,14 +384,14 @@ class CompassDialPainter extends CustomPainter {
     canvas.drawPath(leftTail, Paint()..color = tailLight);
     canvas.drawPath(rightTail, Paint()..color = tailDark);
 
-    // Contour fin doré autour de l'aiguille en mode agité.
-    if (isAgitated) {
+    // Contour fin doré autour de l'aiguille à mesure qu'elle s'agite.
+    if (agitation > 0) {
       canvas.drawPath(
         fullNeedle,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4
-          ..color = _goldBright.withValues(alpha: 0.85),
+          ..strokeWidth = 0.8 + 0.6 * agitation
+          ..color = _goldBright.withValues(alpha: 0.85 * agitation),
       );
     }
 
@@ -377,7 +399,7 @@ class CompassDialPainter extends CustomPainter {
     canvas.drawCircle(
       Offset.zero,
       10,
-      Paint()..color = isAgitated ? _goldGlow : _brassLight,
+      Paint()..color = Color.lerp(_brassLight, _goldGlow, agitation)!,
     );
     canvas.drawCircle(
       Offset.zero,
@@ -387,7 +409,7 @@ class CompassDialPainter extends CustomPainter {
     canvas.drawCircle(
       Offset.zero,
       3.2,
-      Paint()..color = isAgitated ? _goldBright : colorScheme.surface,
+      Paint()..color = Color.lerp(colorScheme.surface, _goldBright, agitation)!,
     );
 
     canvas.restore();
@@ -400,7 +422,7 @@ class CompassDialPainter extends CustomPainter {
   bool shouldRepaint(covariant CompassDialPainter oldDelegate) =>
       oldDelegate.roseAngleRadians != roseAngleRadians ||
       oldDelegate.needleAngleRadians != needleAngleRadians ||
-      oldDelegate.isAgitated != isAgitated ||
+      oldDelegate.agitationIntensity != agitationIntensity ||
       oldDelegate.isAligned != isAligned ||
       oldDelegate.agitationPulse != agitationPulse ||
       oldDelegate.colorScheme != colorScheme ||

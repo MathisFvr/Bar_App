@@ -133,6 +133,132 @@ void main() {
       expect(isWithinCompassArrival(25.0), isFalse);
     });
 
+    test(
+      'compassAgitationStage and intensity step up every 10 m from 50 m down to < 10 m',
+      () {
+        expect(compassMaxAgitationStage, 5);
+
+        // Beyond 50 m (and invalid distances): calm.
+        for (final d in [150.0, 50.1, double.infinity, double.nan]) {
+          expect(compassAgitationStage(d), 0, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), 0.0, reason: 'distance $d');
+        }
+
+        // Stage 1: ]40 m, 50 m]
+        for (final d in [50.0, 45.0, 40.1]) {
+          expect(compassAgitationStage(d), 1, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), closeTo(0.2, 1e-9));
+        }
+
+        // Stage 2: ]30 m, 40 m]
+        for (final d in [40.0, 35.0, 30.1]) {
+          expect(compassAgitationStage(d), 2, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), closeTo(0.4, 1e-9));
+        }
+
+        // Stage 3: ]20 m, 30 m]
+        for (final d in [30.0, 25.0, 20.1]) {
+          expect(compassAgitationStage(d), 3, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), closeTo(0.6, 1e-9));
+        }
+
+        // Stage 4: [10 m, 20 m]
+        for (final d in [20.0, 15.0, 10.0]) {
+          expect(compassAgitationStage(d), 4, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), closeTo(0.8, 1e-9));
+        }
+
+        // Stage 5: < 10 m (full frenzy).
+        for (final d in [9.9, 5.0, 0.0]) {
+          expect(compassAgitationStage(d), 5, reason: 'distance $d');
+          expect(compassAgitationIntensity(d), closeTo(1.0, 1e-9));
+        }
+      },
+    );
+
+    test(
+      'progressive approach wobble, jitter and pulse scale per 10 m step and loop seamlessly',
+      () {
+        // Calm beyond 50 m: exact base bearing, zero jitter, zero pulse.
+        expect(
+          compassNeedleAngleRadians(
+            baseAngleRadians: 1.23,
+            cycleProgress: 0.37,
+            distanceMeters: 60.0,
+          ),
+          1.23,
+        );
+        expect(compassJitterOffset(0.37, 0.0), Offset.zero);
+        expect(compassAgitationPulse(0.37, 0), 0.0);
+
+        final maxWobbles = <double>[];
+        final maxJitters = <double>[];
+        for (var stage = 1; stage <= 4; stage++) {
+          final intensity = stage / compassMaxAgitationStage;
+
+          // Seamless 0.0 -> 1.0 periodic boundary.
+          expect(
+            (approachNeedleWobbleRadians(1.0, intensity) -
+                    approachNeedleWobbleRadians(0.0, intensity))
+                .abs(),
+            lessThan(1e-6),
+          );
+          expect(
+            (compassJitterOffset(1.0, intensity) -
+                    compassJitterOffset(0.0, intensity))
+                .distance,
+            lessThan(1e-6),
+          );
+          expect(
+            (compassAgitationPulse(1.0, stage) -
+                    compassAgitationPulse(0.0, stage))
+                .abs(),
+            lessThan(1e-6),
+          );
+
+          var peakWobble = 0.0;
+          var peakJitter = 0.0;
+          for (var i = 0; i < 240; i++) {
+            final c = i / 240;
+            peakWobble = math.max(
+              peakWobble,
+              approachNeedleWobbleRadians(c, intensity).abs(),
+            );
+            peakJitter = math.max(
+              peakJitter,
+              compassJitterOffset(c, intensity).distance,
+            );
+          }
+          maxWobbles.add(peakWobble);
+          maxJitters.add(peakJitter);
+        }
+
+        // Strictly increasing amplitude across stages 1 -> 2 -> 3 -> 4.
+        for (var i = 1; i < maxWobbles.length; i++) {
+          expect(maxWobbles[i], greaterThan(maxWobbles[i - 1]));
+          expect(maxJitters[i], greaterThan(maxJitters[i - 1]));
+        }
+
+        // Stage 1 (50 m) is gentle, stage 4 (20 m) is strong yet keeps general heading.
+        expect(maxWobbles.first, greaterThan(0.05));
+        expect(maxWobbles.first, lessThan(0.18));
+        expect(maxWobbles.last, greaterThan(0.5));
+        expect(maxWobbles.last, lessThan(math.pi / 2));
+
+        // Under 10 m matches full Sea of Thieves frenzy functions identically.
+        expect(
+          compassNeedleAngleRadians(
+            baseAngleRadians: 1.23,
+            cycleProgress: 0.42,
+            distanceMeters: 5.0,
+          ),
+          agitatedNeedleAngleRadians(0.42),
+        );
+        expect(compassJitterOffset(0.42, 1.0), agitatedJitterOffset(0.42));
+        expect(compassAgitationPulse(0.42, 5), agitatedPulse(0.42));
+      },
+    );
+
     test('formatCompassDistance shows exact meters under 100 m', () {
       expect(formatCompassDistance(0.4), '< 1 m');
       expect(formatCompassDistance(7.2), '7 m');
@@ -335,6 +461,120 @@ void main() {
         await tester.tap(find.text('Liste'));
         await tester.pumpAndSettle();
         expect(compassService.cancelCount, 1);
+      },
+    );
+
+    testWidgets(
+      'progressively increases compass agitation every 10 m from 50 m to < 10 m and calms down beyond 50 m',
+      (tester) async {
+        const startPos = LatLng(48.8566, 2.3522);
+        // Bar ~150 m due East of startPos.
+        const eastBar = Bar(
+          id: 'node/east',
+          name: 'La Taverne des Pirates',
+          category: BarCategory.pub,
+          position: LatLng(48.8566, 2.35425),
+        );
+
+        final positions = StreamController<LatLng>.broadcast();
+        final headings = StreamController<double?>.broadcast();
+        addTearDown(() async {
+          await positions.close();
+          await headings.close();
+        });
+
+        final priceStore = UserPriceStore(InMemoryStorage());
+        await priceStore.load();
+
+        final dependencies = AppDependencies(
+          barRepository: BarRepository(primary: _FakeBarSource(const [eastBar])),
+          locationService: _StreamLocationService(
+            const LocationFound(startPos),
+            positions,
+          ),
+          priceStore: priceStore,
+          compassService: _StreamCompassService(headings),
+          tileProvider: _TestTileProvider(),
+        );
+
+        await tester.pumpWidget(BarApp(dependencies: dependencies));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Guider'));
+        await tester.pumpAndSettle();
+
+        // Face East (towards the bar): calm at ~150 m.
+        headings.add(90);
+        await tester.pumpAndSettle();
+        expect(_dialPainter(tester).agitationIntensity, 0.0);
+        expect(_dialPainter(tester).isAgitated, isFalse);
+        expect(_dialPainter(tester).isFullyAgitated, isFalse);
+
+        Future<double> measureMaxNeedleDeviation(LatLng pos) async {
+          positions.add(pos);
+          await tester.pump();
+          var maxAbs = 0.0;
+          for (var i = 0; i < 12; i++) {
+            await tester.pump(const Duration(milliseconds: 80));
+            final angleDeg = shortestAngleDeltaDegrees(
+              0,
+              _dialPainter(tester).needleAngleRadians * 180 / math.pi,
+            ).abs();
+            maxAbs = math.max(maxAbs, angleDeg);
+          }
+          return maxAbs;
+        }
+
+        // Step 1 (~45 m): slight agitation starts, directional hint remains visible.
+        final dev45 = await measureMaxNeedleDeviation(
+          const LatLng(48.8566, 2.35364),
+        );
+        expect(_dialPainter(tester).agitationIntensity, closeTo(0.2, 1e-9));
+        expect(_dialPainter(tester).isAgitated, isTrue);
+        expect(_dialPainter(tester).isFullyAgitated, isFalse);
+        expect(find.text('Tout droit'), findsOneWidget);
+        expect(find.text('Vous y êtes ! (< 10 m)'), findsNothing);
+        expect(dev45, greaterThan(1.0));
+        expect(dev45, lessThan(10.0));
+
+        // Step 2 (~35 m): agitation intensity rises to 0.4.
+        positions.add(const LatLng(48.8566, 2.35377));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_dialPainter(tester).agitationIntensity, closeTo(0.4, 1e-9));
+        expect(_dialPainter(tester).isFullyAgitated, isFalse);
+
+        // Step 3 (~25 m): agitation intensity rises to 0.6.
+        positions.add(const LatLng(48.8566, 2.35391));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_dialPainter(tester).agitationIntensity, closeTo(0.6, 1e-9));
+        expect(_dialPainter(tester).isFullyAgitated, isFalse);
+
+        // Step 4 (~15 m): strong pre-arrival agitation (0.8), noticeably wider wobble.
+        final dev15 = await measureMaxNeedleDeviation(
+          const LatLng(48.8566, 2.35405),
+        );
+        expect(_dialPainter(tester).agitationIntensity, closeTo(0.8, 1e-9));
+        expect(_dialPainter(tester).isAgitated, isTrue);
+        expect(_dialPainter(tester).isFullyAgitated, isFalse);
+        expect(find.text('Vous y êtes ! (< 10 m)'), findsNothing);
+        expect(dev15, greaterThan(dev45 * 2));
+
+        // Step 5 (~5 m): full Sea of Thieves frenzy (< 10 m).
+        positions.add(const LatLng(48.8566, 2.35418));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_dialPainter(tester).agitationIntensity, closeTo(1.0, 1e-9));
+        expect(_dialPainter(tester).isAgitated, isTrue);
+        expect(_dialPainter(tester).isFullyAgitated, isTrue);
+        expect(find.text('Vous y êtes ! (< 10 m)'), findsOneWidget);
+
+        // Walking back beyond 50 m calms the compass and stops the repeating loop.
+        positions.add(startPos);
+        await tester.pumpAndSettle();
+        expect(_dialPainter(tester).agitationIntensity, 0.0);
+        expect(_dialPainter(tester).isAgitated, isFalse);
       },
     );
 
